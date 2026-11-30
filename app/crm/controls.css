@@ -1239,6 +1239,20 @@
 #crm-app .crm-square-ready-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 18px; color: var(--crm-muted); }
 #crm-app .crm-square-ready-amount { font-size: 15px; font-weight: 600; color: var(--crm-ink); font-variant-numeric: tabular-nums; }
 #crm-app .crm-square-ready li > button { --btn-h: 36px; --btn-px: 16px; --btn-fs: 13px; }
+/* Won-jobs search and "Show all": the list previews five jobs so the panels
+   below it stay in reach. */
+#crm-app .crm-square-ready-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; padding: 14px 24px; border-bottom: 1px solid var(--crm-line); background: var(--crm-subtle); }
+#crm-app .crm-square-ready-tools .crm-search { flex: 1 1 320px; max-width: 480px; }
+#crm-app .crm-square-ready-tools .crm-search > svg { flex: none; width: 16px; height: 16px; color: var(--crm-muted); }
+#crm-app .crm-square-ready-tools > span { font-size: 13px; color: var(--crm-muted); }
+#crm-app .crm-square-ready-more { display: flex; justify-content: center; padding: 12px 24px; border-top: 1px solid var(--crm-line); }
+#crm-app .crm-square-ready-more > button { --btn-h: 36px; --btn-px: 18px; --btn-fs: 13px; }
+#crm-app[data-theme="glass"] .crm-square-ready-tools { background: rgb(255 255 255 / 4%); }
+@media(max-width: 600px) {
+  #crm-app .crm-square-ready-tools, #crm-app .crm-square-ready-more { padding-left: 16px; padding-right: 16px; }
+  #crm-app .crm-square-ready-tools .crm-search { flex-basis: 100%; max-width: none; }
+  #crm-app .crm-square-ready-more > button { width: 100%; }
+}
 #crm-app[data-theme="glass"] .crm-square-ready-icon { background: rgb(43 196 138 / 14%); color: #6ee7b7; }
 /* The invoice form: three short steps, the rest tucked under More options. */
 #crm-app .crm-square-step { margin-bottom: -6px; }

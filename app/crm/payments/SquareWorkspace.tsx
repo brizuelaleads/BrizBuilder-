@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Check, ExternalLink, FileText, Lock, Paperclip, Pencil, Plus, RefreshCw, Repeat, Trash2, Trophy } from "lucide-react";
+import { Check, ExternalLink, FileText, Lock, Paperclip, Pencil, Plus, RefreshCw, Repeat, Search, Trash2, Trophy } from "lucide-react";
 import type { SquareWorkspace as SquareWorkspaceData } from "../../../db/supabase-square";
 import {
   MAX_ATTACHMENT_BYTES,
@@ -18,6 +18,9 @@ export type SquareScopeChoice =
   | { kind: "client"; clientId: string; label: string };
 
 type Line = { key: number; name: string; quantity: string; unitPrice: string };
+
+/** Won jobs listed before "Show all"; searching always covers every job. */
+const READY_PREVIEW = 5;
 
 /** What a new invoice starts from: a won job, an earlier invoice, or nothing. */
 type InvoicePreset = {
@@ -132,6 +135,10 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
   const [creating, setCreating] = useState<InvoicePreset | null>(null);
+  // Won jobs can run to dozens; show a few and let the rest be searched or
+  // expanded, so Recurring clients and Invoices stay near the top.
+  const [readySearch, setReadySearch] = useState("");
+  const [readyExpanded, setReadyExpanded] = useState(false);
   const query = scopeQuery(scope);
 
   // The parent keys this component by scope, so a new business starts from a
@@ -229,6 +236,16 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
   const today = isoDay(new Date());
   const needsReconnect =
     data.connection?.status === "attention" || data.connection?.status === "revoked";
+  const readyQuery = readySearch.trim().toLowerCase();
+  const readyMatches = readyQuery
+    ? data.readyToInvoice.filter((job) =>
+        [job.name, job.email, job.service].some((value) =>
+          (value ?? "").toLowerCase().includes(readyQuery),
+        ),
+      )
+    : data.readyToInvoice;
+  const readyCollapsed = !readyQuery && !readyExpanded && readyMatches.length > READY_PREVIEW;
+  const readyShown = readyCollapsed ? readyMatches.slice(0, READY_PREVIEW) : readyMatches;
 
   return (
     <>
@@ -382,8 +399,32 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
                 </div>
                 <Badge tone="blue">{data.readyToInvoice.length}</Badge>
               </header>
+              {data.readyToInvoice.length > READY_PREVIEW ? (
+                <div className="crm-square-ready-tools">
+                  <label className="crm-search">
+                    <Search aria-hidden="true" />
+                    <input
+                      type="search"
+                      value={readySearch}
+                      onChange={(event) => setReadySearch(event.target.value)}
+                      placeholder="Find a won job by name, email or service"
+                      aria-label="Search won jobs"
+                    />
+                  </label>
+                  {readyQuery ? (
+                    <span role="status">
+                      {readyMatches.length} of {data.readyToInvoice.length} jobs
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+              {readyShown.length ? null : (
+                <p className="crm-square-recurring-empty">
+                  No won jobs match &ldquo;{readySearch.trim()}&rdquo;.
+                </p>
+              )}
               <ul>
-                {data.readyToInvoice.map((job) => (
+                {readyShown.map((job) => (
                   <li key={job.leadId}>
                     <span className="crm-square-ready-icon" aria-hidden="true">
                       <Trophy />
@@ -423,6 +464,20 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
                   </li>
                 ))}
               </ul>
+              {!readyQuery && data.readyToInvoice.length > READY_PREVIEW ? (
+                <footer className="crm-square-ready-more">
+                  <button
+                    type="button"
+                    className="crm-button-secondary"
+                    aria-expanded={readyExpanded}
+                    onClick={() => setReadyExpanded((open) => !open)}
+                  >
+                    {readyExpanded
+                      ? "Show fewer"
+                      : `Show all ${data.readyToInvoice.length} won jobs`}
+                  </button>
+                </footer>
+              ) : null}
             </section>
           ) : null}
 
