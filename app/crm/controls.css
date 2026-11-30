@@ -1230,6 +1230,11 @@
 #crm-app .crm-square-ready > header h3 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--crm-ink); }
 #crm-app .crm-square-ready > header span:not(.crm-badge) { font-size: 13px; line-height: 20px; color: var(--crm-muted); }
 #crm-app .crm-square-ready > ul { margin: 0; padding: 0; list-style: none; }
+#crm-app .crm-square-ready-search { padding: 14px 24px; border-bottom: 1px solid var(--crm-line); }
+#crm-app .crm-square-ready-search input { width: 100%; min-height: 42px; padding: 9px 12px; border: 1px solid var(--crm-control-border, var(--crm-line)); border-radius: 8px; background: var(--crm-card); color: var(--crm-ink); font: inherit; font-size: 16px; }
+#crm-app .crm-square-ready-search input::placeholder { color: var(--crm-muted); }
+#crm-app .crm-square-ready-search input:focus-visible { outline: 2px solid var(--crm-accent); outline-offset: 2px; }
+#crm-app .crm-square-ready-no-results { margin: 0; padding: 14px 24px; color: var(--crm-muted); font-size: 13px; }
 #crm-app .crm-square-ready li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 14px 24px; border-top: 1px solid var(--crm-line); }
 #crm-app .crm-square-ready li:first-child { border-top: 0; }
 #crm-app .crm-square-ready-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #e8f7ef; color: #1a7f52; }
@@ -1264,7 +1269,7 @@
 #crm-app .crm-square-summary > strong { justify-self: end; font-size: 22px; font-weight: 700; color: var(--crm-ink); font-variant-numeric: tabular-nums; }
 #crm-app .crm-square-summary > small { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
 @media(max-width: 600px) {
-  #crm-app .crm-square-ready > header, #crm-app .crm-square-ready li { padding-left: 16px; padding-right: 16px; }
+  #crm-app .crm-square-ready > header, #crm-app .crm-square-ready li, #crm-app .crm-square-ready-search, #crm-app .crm-square-ready-no-results { padding-left: 16px; padding-right: 16px; }
   #crm-app .crm-square-ready li { grid-template-columns: 36px minmax(0, 1fr) auto; }
   #crm-app .crm-square-ready li > button { grid-column: 1 / -1; width: 100%; }
   #crm-app .crm-square-ready-copy :is(strong, small) { white-space: normal; }

@@ -132,6 +132,7 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
   const [creating, setCreating] = useState<InvoicePreset | null>(null);
+  const [readySearch, setReadySearch] = useState("");
   const query = scopeQuery(scope);
 
   // The parent keys this component by scope, so a new business starts from a
@@ -225,6 +226,11 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
     );
 
   const currency = data.connection?.currency ?? "USD";
+  const readySearchTerms = readySearch.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const matchingJobs = data.readyToInvoice.filter((job) => {
+    const searchable = [job.name, job.email, job.service].join(" ").toLowerCase();
+    return readySearchTerms.every((term) => searchable.includes(term));
+  });
   const connectHref = `/api/integrations/square/connect?${query}`;
   const today = isoDay(new Date());
   const needsReconnect =
@@ -380,10 +386,21 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
                     are filled in for you. Check it and send.
                   </span>
                 </div>
-                <Badge tone="blue">{data.readyToInvoice.length}</Badge>
+                <div aria-live="polite" aria-atomic="true">
+                  <Badge tone="blue">{matchingJobs.length} {matchingJobs.length === 1 ? "job" : "jobs"}</Badge>
+                </div>
               </header>
-              <ul>
-                {data.readyToInvoice.map((job) => (
+              <div className="crm-square-ready-search">
+                <input
+                  type="search"
+                  aria-label="Search ready-to-invoice jobs"
+                  placeholder="Search by name, email, or service"
+                  value={readySearch}
+                  onChange={(event) => setReadySearch(event.target.value)}
+                />
+              </div>
+              <ul hidden={matchingJobs.length === 0}>
+                {matchingJobs.map((job) => (
                   <li key={job.leadId}>
                     <span className="crm-square-ready-icon" aria-hidden="true">
                       <Trophy />
@@ -423,6 +440,9 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
                   </li>
                 ))}
               </ul>
+              {matchingJobs.length === 0 && (
+                <p className="crm-square-ready-no-results">No jobs match your search.</p>
+              )}
             </section>
           ) : null}
 
