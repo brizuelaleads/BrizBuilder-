@@ -343,13 +343,13 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
             </div>
           ) : null}
 
-          <section className="crm-stripe-status-grid">
+          <section className="crm-stripe-status-grid crm-square-kpis" aria-label="Invoice totals">
             <article>
               <span>Outstanding</span>
               <strong>{formatMoney(data.totals.outstandingCents, currency)}</strong>
               <small>Sent and not yet paid.</small>
             </article>
-            <article>
+            <article className={data.totals.overdueCents > 0 ? "is-alert" : undefined}>
               <span>Overdue</span>
               <strong>{formatMoney(data.totals.overdueCents, currency)}</strong>
               <small>Past the due date.</small>
@@ -359,7 +359,7 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
               <strong>{formatMoney(data.totals.paidLast30DaysCents, currency)}</strong>
               <small>Collected by Square.</small>
             </article>
-            <article>
+            <article className="crm-square-kpi-sync">
               <span>Status updates</span>
               <strong>{data.webhookReady ? "Automatic" : "On refresh"}</strong>
               <small>
@@ -549,7 +549,12 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
           <section className="crm-panel crm-square-invoices">
             <header>
               <div>
-                <h3>Invoices</h3>
+                <h3>
+                  Invoices
+                  {data.invoices.length ? (
+                    <em className="crm-square-invoice-count">{data.invoices.length}</em>
+                  ) : null}
+                </h3>
                 <span>Invoices sent from BrizBuilder through this Square account.</span>
               </div>
               {data.canInvoice ? (
@@ -570,7 +575,7 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
                     <tr>
                       <th>Invoice</th>
                       <th>Billed to</th>
-                      <th>Amount</th>
+                      <th className="crm-square-th-amount">Amount</th>
                       <th>Due</th>
                       <th>Status</th>
                       <th aria-label="Actions" />
@@ -612,7 +617,7 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
                               <small>{formatMoney(invoice.paidCents, invoice.currency)} paid</small>
                             ) : null}
                           </td>
-                          <td className="crm-square-cell-due"><span className="crm-square-due-label">Due </span>{dayLabel(invoice.dueDate)}</td>
+                          <td className={`crm-square-cell-due${state.overdue ? " is-overdue" : ""}`}><span className="crm-square-due-label">Due </span>{dayLabel(invoice.dueDate)}</td>
                           <td className="crm-square-cell-status">
                             <Badge tone={state.tone}>{state.label}</Badge>
                           </td>

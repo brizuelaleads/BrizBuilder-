@@ -1480,6 +1480,92 @@
 /* Wide screens say "Due" in the column header, so the cell drops the word. */
 @media(min-width: 601px) { #crm-app .crm-square-due-label { display: none; } }
 
+/* Payments readability pass (2026-11-29). Layout and type only: the legacy
+   globals.css skin set these panels at 9-11px, and every money figure read at
+   the same weight as its caption. Read top to bottom: who is connected, the
+   three money totals, then the invoices. */
+#crm-app .crm-payments-view { gap: 20px; }
+@media(min-width: 601px) { #crm-app .crm-payments-heading { align-items: flex-end; } }
+#crm-app .crm-payments-heading > div > span { max-width: 560px; font-size: 14px; line-height: 22px; color: var(--crm-muted); }
+
+/* Account card: one quiet surface, no heavy top rule. */
+#crm-app .crm-payments-view .crm-stripe-account-header { padding: 20px 24px; border: 1px solid var(--crm-line); border-top-width: 1px; border-top-color: var(--crm-line); border-radius: 12px; box-shadow: none; }
+#crm-app .crm-payments-view .crm-stripe-account-title { gap: 16px; }
+#crm-app .crm-payments-view .crm-stripe-account-title .crm-provider-logo { flex: none; width: 44px; height: 44px; border-radius: 12px; font-size: 18px; }
+#crm-app .crm-payments-view .crm-stripe-account-title p { margin: 0 0 2px; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .08em; color: var(--crm-muted); }
+#crm-app .crm-payments-view .crm-stripe-account-title h3 { margin: 0; font-size: 18px; line-height: 26px; font-weight: 600; color: var(--crm-ink); }
+#crm-app .crm-payments-view .crm-stripe-account-title > div > span { display: block; margin-top: 2px; font-size: 13px; line-height: 20px; color: var(--crm-muted); }
+#crm-app .crm-payments-view .crm-stripe-account-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* Notes and alerts: readable body text, label on its own weight. */
+#crm-app .crm-payments-view :is(.crm-stripe-mode-note, .crm-stripe-attention) { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0; padding: 12px 16px; border-radius: 10px; font-size: 13px; line-height: 20px; }
+#crm-app .crm-payments-view :is(.crm-stripe-mode-note, .crm-stripe-attention) strong { font-size: 13px; font-weight: 600; }
+#crm-app .crm-payments-view :is(.crm-stripe-mode-note, .crm-stripe-attention) :is(span, small) { font-size: 13px; line-height: 20px; }
+#crm-app .crm-payments-view .crm-square-sandbox-note { display: grid; }
+
+/* Totals: the number is the headline, the label and caption support it. */
+#crm-app .crm-payments-view .crm-stripe-status-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 0; }
+#crm-app .crm-payments-view .crm-stripe-status-grid > article { min-width: 0; padding: 18px 20px; border: 1px solid var(--crm-line); border-radius: 12px; background: var(--crm-card); box-shadow: none; }
+#crm-app .crm-payments-view .crm-stripe-status-grid span { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--crm-muted); }
+#crm-app .crm-payments-view .crm-stripe-status-grid strong { margin-top: 8px; font-size: 18px; line-height: 26px; font-weight: 600; color: var(--crm-ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#crm-app .crm-payments-view .crm-square-kpis > article:not(.crm-square-kpi-sync) strong { font-size: 24px; line-height: 32px; letter-spacing: -.01em; }
+#crm-app .crm-payments-view .crm-stripe-status-grid small { margin-top: 4px; font-size: 13px; line-height: 18px; color: var(--crm-muted); }
+#crm-app .crm-payments-view .crm-square-kpis > article.is-alert { border-color: color-mix(in srgb, #dc2626 30%, var(--crm-line)); box-shadow: inset 3px 0 0 #dc2626; }
+#crm-app .crm-payments-view .crm-square-kpis > article.is-alert strong { color: #c0263f; }
+#crm-app[data-theme="glass"] .crm-payments-view .crm-square-kpis > article.is-alert strong { color: #fda4af; }
+
+/* Invoice list. */
+#crm-app .crm-payments-view :is(.crm-square-invoices, .crm-square-ready, .crm-square-recurring) { border-radius: 12px; }
+#crm-app .crm-payments-view .crm-square-invoices > header h3 { display: flex; align-items: center; gap: 8px; }
+#crm-app .crm-square-invoice-count { display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--crm-subtle); color: var(--crm-muted); font-size: 12px; font-style: normal; font-weight: 600; line-height: 1; }
+#crm-app .crm-payments-view .crm-square-table th { white-space: nowrap; }
+@media(min-width: 601px) {
+  #crm-app .crm-payments-view .crm-square-table :is(th, td):first-child { padding-left: 24px; }
+  #crm-app .crm-payments-view .crm-square-table :is(th, td):last-child { padding-right: 24px; }
+  #crm-app .crm-payments-view .crm-square-table td { padding-top: 14px; padding-bottom: 14px; }
+}
+#crm-app .crm-payments-view .crm-square-cell-invoice { min-width: 220px; }
+#crm-app .crm-payments-view .crm-square-cell-invoice > strong { font-size: 14px; line-height: 20px; }
+#crm-app .crm-payments-view :is(.crm-square-th-amount, .crm-square-cell-amount) { text-align: right; }
+#crm-app .crm-payments-view .crm-square-cell-amount > strong { font-size: 14px; font-variant-numeric: tabular-nums; }
+#crm-app .crm-payments-view .crm-square-cell-amount > small { justify-content: flex-end; font-variant-numeric: tabular-nums; }
+#crm-app .crm-payments-view .crm-square-cell-due { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#crm-app .crm-payments-view .crm-square-cell-due.is-overdue { color: #c0263f; font-weight: 600; }
+#crm-app[data-theme="glass"] .crm-payments-view .crm-square-cell-due.is-overdue { color: #fda4af; }
+#crm-app .crm-payments-view .crm-square-cell-status .crm-badge { white-space: nowrap; }
+
+/* Disconnect: still clearly separate, no longer microscopic. */
+#crm-app .crm-payments-view .crm-stripe-danger-zone { margin-top: 8px; padding: 18px 24px; border-radius: 12px; box-shadow: none; }
+#crm-app .crm-payments-view .crm-stripe-danger-zone strong { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--crm-ink); }
+#crm-app .crm-payments-view .crm-stripe-danger-zone p { margin: 2px 0 0; font-size: 13px; line-height: 20px; color: var(--crm-muted); }
+
+/* Stripe owner gate and empty states read at body size. */
+#crm-app .crm-payments-view .crm-stripe-owner-gate :is(strong) { font-size: 15px; }
+#crm-app .crm-payments-view .crm-stripe-owner-gate p { font-size: 13px; line-height: 20px; }
+
+
+@media(max-width: 1100px) {
+  #crm-app .crm-payments-view .crm-stripe-status-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media(max-width: 600px) {
+  #crm-app .crm-payments-view { gap: 16px; }
+  /* Two by two keeps all the totals on one phone screen. */
+  #crm-app .crm-payments-view .crm-stripe-status-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #crm-app .crm-payments-view .crm-stripe-status-grid > article { padding: 14px; }
+  #crm-app .crm-payments-view .crm-square-kpis > article:not(.crm-square-kpi-sync) strong { font-size: 19px; line-height: 26px; }
+  #crm-app .crm-payments-view .crm-stripe-status-grid strong { font-size: 16px; }
+  #crm-app .crm-payments-view .crm-stripe-status-grid small { font-size: 12px; }
+  #crm-app .crm-payments-view .crm-stripe-account-header { padding: 18px; }
+  #crm-app .crm-payments-view .crm-stripe-account-title h3 { font-size: 17px; }
+  #crm-app .crm-payments-view .crm-square-invoices > header { padding: 18px; }
+  #crm-app .crm-payments-view .crm-square-table tr { padding: 16px 18px; }
+  #crm-app .crm-payments-view .crm-square-table td { padding: 0; }
+  #crm-app .crm-payments-view .crm-square-table tr { gap: 4px 12px; }
+  #crm-app .crm-payments-view .crm-square-cell-recipient { margin-top: 6px; }
+  #crm-app .crm-payments-view .crm-square-cell-due { white-space: normal; }
+  #crm-app .crm-payments-view .crm-stripe-danger-zone { padding: 18px; }
+}
+
 /* Ads (app/crm/AdsView.tsx). A one-page report, read top to bottom:
    1. the report card - what every $1 brought back, spent against earned;
    2. from ad to customer - the key numbers, the share that moved on, the cost;
