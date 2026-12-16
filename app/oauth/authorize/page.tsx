@@ -8,6 +8,7 @@ import {
 } from "../../chatgpt-auth";
 import { AI_CONNECTOR_SCOPE_LABELS } from "../../../lib/ai-connector/config";
 import {
+  AiOAuthError,
   prepareAiOAuthConsent,
   publicAiOAuthError,
 } from "../../../lib/ai-connector/oauth";
@@ -236,6 +237,21 @@ export default async function OAuthAuthorizePage({
   const parameters = await searchParams;
   const user = await getChatGPTUser();
   if (!user) {
+    // vinext calls the page once with empty parameters to look for redirects
+    // before the real render. Redirecting on that call would drop the AI app's
+    // request, so there is nothing to sign in for until parameters arrive.
+    if (!Object.keys(parameters).length) {
+      return (
+        <ConsentError
+          error={
+            new AiOAuthError(
+              "invalid_request",
+              "Start the connection from your AI app.",
+            )
+          }
+        />
+      );
+    }
     const returnTo = safeAuthorizationReturnPath(parameters);
     redirect(await signInPathForCurrentRequest(returnTo));
   }

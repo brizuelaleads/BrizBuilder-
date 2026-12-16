@@ -5,7 +5,10 @@ import { updateSession } from "./utils/supabase/middleware";
 export async function proxy(request: NextRequest) {
   const response = await updateSession(request);
   if (request.nextUrl.pathname === "/oauth/authorize") {
-    return applyAiConsentSecurityHeaders(response);
+    return applyAiConsentSecurityHeaders(
+      response,
+      request.nextUrl.searchParams.get("redirect_uri"),
+    );
   }
   return response;
 }

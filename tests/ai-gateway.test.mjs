@@ -110,8 +110,8 @@ test("MCP calls pass through while public challenges never point at the private 
     return new Response(null, {
       status: 401,
       headers: {
-        "WWW-Authenticate": `Bearer resource_metadata="${gatewayConfig.mainOrigin}/.well-known/oauth-protected-resource/mcp"`,
-        Link: `<${gatewayConfig.mainOrigin}/.well-known/oauth-protected-resource>; rel="oauth-protected-resource"`,
+        "WWW-Authenticate": `Bearer resource_metadata="${gatewayConfig.appOrigin}/.well-known/oauth-protected-resource/mcp"`,
+        Link: `<${gatewayConfig.appOrigin}/.well-known/oauth-protected-resource>; rel="oauth-protected-resource"`,
         "Set-Cookie": "private-session=must-not-leak",
       },
     });
@@ -126,7 +126,7 @@ test("MCP calls pass through while public challenges never point at the private 
   );
   assert.equal(response.status, 401);
   assert.match(response.headers.get("www-authenticate"), new RegExp(publicOrigin));
-  assert.doesNotMatch(response.headers.get("www-authenticate"), new RegExp(gatewayConfig.mainOrigin));
+  assert.doesNotMatch(response.headers.get("www-authenticate"), new RegExp(gatewayConfig.appOrigin));
   assert.match(response.headers.get("link"), new RegExp(publicOrigin));
   assert.equal(response.headers.get("set-cookie"), null);
 });

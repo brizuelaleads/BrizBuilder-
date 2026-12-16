@@ -81,6 +81,34 @@ export function isSafeOAuthClientName(value: string): boolean {
   );
 }
 
+const OAUTH_LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+/**
+ * Where an approval code may be sent. Web apps must use HTTPS. Desktop apps
+ * such as Claude Code listen on the user's own computer, where plain HTTP is
+ * the standard (RFC 8252 section 7.3) because the code never leaves it.
+ */
+export function isAllowedOAuthRedirectUri(value: unknown): value is string {
+  if (
+    typeof value !== "string" ||
+    value !== value.trim() ||
+    value.length > 2_048
+  ) {
+    return false;
+  }
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.username || url.password || url.hash || !url.hostname) return false;
+  return (
+    url.protocol === "https:" ||
+    (url.protocol === "http:" && OAUTH_LOOPBACK_HOSTS.has(url.hostname))
+  );
+}
+
 export function isExactOAuthResource(
   candidate: string | null | undefined,
   expected: string,

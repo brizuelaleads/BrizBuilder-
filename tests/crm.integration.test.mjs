@@ -324,6 +324,18 @@ test("Phase 1 CRM authentication, tenant isolation, imports, custom data, compan
       /oauth-protected-resource/,
     );
 
+    const connectPath =
+      "/oauth/authorize?client_id=abc&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&state=xyz";
+    const signedOutConnect = await mf.dispatchFetch(`http://crm.test${connectPath}`, {
+      redirect: "manual",
+    });
+    assert.equal(signedOutConnect.status, 307);
+    assert.equal(
+      new URL(signedOutConnect.headers.get("location")).searchParams.get("return_to"),
+      connectPath,
+      "signing in must not lose the AI app's connection request",
+    );
+
     const anonymous = await mf.dispatchFetch("http://crm.test/api/crm");
     assert.equal(anonymous.status, 401, "protected API rejects anonymous requests");
 

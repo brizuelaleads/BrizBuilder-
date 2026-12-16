@@ -5,12 +5,11 @@ interface Env {
 }
 
 const APP_ORIGIN = "https://brizbuilder.com";
-// Keep the original resource identifier so existing connector grants and
-// refresh tokens remain valid across the hosting cutover. It is an OAuth
-// identifier after cutover, not a network destination.
-const MAIN_RESOURCE_ORIGIN = "https://brizbuilder.brizuelaleads.workers.dev";
+// This gateway only keeps the original connector address working. New
+// connections use ${APP_ORIGIN}/mcp directly, and the resource below must stay
+// equal to AI_CONNECTOR_RESOURCE in lib/ai-connector/config.ts.
 const PUBLIC_ORIGIN = "https://brizbuilder-ai.brizuelaleads.workers.dev";
-const MAIN_RESOURCE = `${MAIN_RESOURCE_ORIGIN}/mcp`;
+const MAIN_RESOURCE = `${APP_ORIGIN}/mcp`;
 const PUBLIC_RESOURCE = `${PUBLIC_ORIGIN}/mcp`;
 const SCOPES = [
   "crm:read",
@@ -120,9 +119,7 @@ function rewriteDownstreamHeaders(headers: Headers): Headers {
     if (value) {
       rewritten.set(
         name,
-        value
-          .replaceAll(MAIN_RESOURCE_ORIGIN, PUBLIC_ORIGIN)
-          .replaceAll(APP_ORIGIN, PUBLIC_ORIGIN),
+        value.replaceAll(APP_ORIGIN, PUBLIC_ORIGIN),
       );
     }
   }
@@ -200,7 +197,6 @@ async function tokenExchange(request: Request, env: Env): Promise<Response> {
 
 export const gatewayConfig = {
   appOrigin: APP_ORIGIN,
-  mainOrigin: MAIN_RESOURCE_ORIGIN,
   publicOrigin: PUBLIC_ORIGIN,
   mainResource: MAIN_RESOURCE,
   publicResource: PUBLIC_RESOURCE,

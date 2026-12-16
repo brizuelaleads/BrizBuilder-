@@ -14,6 +14,7 @@ import {
 } from "./config";
 import {
   classifyRefreshTokenUse,
+  isAllowedOAuthRedirectUri,
   isExactOAuthResource,
   isOneTimeCredentialUsable,
   isPkceS256Challenge,
@@ -226,28 +227,13 @@ function safeUnverifiedClientName(value: unknown): string {
 }
 
 function validRedirectUri(value: unknown): string {
-  if (typeof value !== "string" || value !== value.trim() || value.length > 2_048) {
-    throw new AiOAuthError("invalid_redirect_uri", "A redirect URI is invalid.");
-  }
-
-  try {
-    const url = new URL(value);
-    if (
-      url.protocol !== "https:" ||
-      url.username ||
-      url.password ||
-      url.hash ||
-      !url.hostname
-    ) {
-      throw new Error("invalid");
-    }
-    return value;
-  } catch {
+  if (!isAllowedOAuthRedirectUri(value)) {
     throw new AiOAuthError(
       "invalid_redirect_uri",
-      "Redirect URIs must be complete HTTPS URLs without fragments.",
+      "Redirect URIs must be complete HTTPS or localhost URLs without fragments.",
     );
   }
+  return value;
 }
 
 function uniqueStringArray(

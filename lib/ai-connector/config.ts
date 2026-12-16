@@ -1,10 +1,7 @@
 import { env } from "cloudflare:workers";
 import { getSupabaseConfigStatus } from "../supabase/env";
 
-const DEFAULT_PRODUCTION_ORIGIN =
-  "https://brizbuilder.brizuelaleads.workers.dev";
-const DEFAULT_PRODUCTION_CONNECTOR_ORIGIN =
-  "https://brizbuilder-ai.brizuelaleads.workers.dev";
+const DEFAULT_PRODUCTION_ORIGIN = "https://brizbuilder.com";
 
 function runtimeValue(name: string): string {
   const value = (env as Record<string, unknown>)[name] ?? process.env[name];
@@ -49,11 +46,10 @@ export const AI_CONNECTOR_ISSUER =
     : "http://localhost:3000");
 
 export const AI_CONNECTOR_RESOURCE = `${AI_CONNECTOR_ISSUER}/mcp`;
+// The address shown to users must match the OAuth resource above, or AI apps
+// refuse the sign-in. Override it only with a gateway that translates both.
 export const AI_CONNECTOR_PUBLIC_ORIGIN =
-  configuredConnectorOrigin ??
-  (process.env.NODE_ENV === "production"
-    ? DEFAULT_PRODUCTION_CONNECTOR_ORIGIN
-    : AI_CONNECTOR_ISSUER);
+  configuredConnectorOrigin ?? AI_CONNECTOR_ISSUER;
 export const AI_CONNECTOR_ENDPOINT = `${AI_CONNECTOR_PUBLIC_ORIGIN}/mcp`;
 
 export const AI_CONNECTOR_SCOPES = [

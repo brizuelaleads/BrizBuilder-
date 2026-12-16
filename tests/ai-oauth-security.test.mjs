@@ -59,7 +59,7 @@ test("unverified OAuth app names reject control and Unicode format-control chara
 });
 
 test("OAuth resource binding requires the exact MCP URL", () => {
-  const resource = "https://brizbuilder.brizuelaleads.workers.dev/mcp";
+  const resource = "https://brizbuilder.com/mcp";
 
   assert.equal(isExactOAuthResource(resource, resource), true);
   assert.equal(isExactOAuthResource(`${resource}/`, resource), false);
@@ -67,7 +67,7 @@ test("OAuth resource binding requires the exact MCP URL", () => {
     isExactOAuthResource("https://brizbuilder-agency.rhkfgqqn2r.chatgpt.site/mcp", resource),
     false,
   );
-  assert.equal(isExactOAuthResource("https://brizbuilder.brizuelaleads.workers.dev/", resource), false);
+  assert.equal(isExactOAuthResource("https://brizbuilder.com/", resource), false);
   assert.equal(isExactOAuthResource(undefined, resource), false);
   assert.match(oauthSource, /isExactOAuthResource\(value, AI_CONNECTOR_RESOURCE\)/);
   assert.match(oauthSource, /codeRow\.resource !== resource/);
@@ -154,10 +154,7 @@ test("refresh tokens rotate once and reuse revokes the authorization family", ()
 });
 
 test("redirect, duplicate-parameter, and refresh-scope guards remain fail closed", () => {
-  assert.match(oauthSource, /url\.protocol !== "https:"/);
-  assert.match(oauthSource, /url\.username/);
-  assert.match(oauthSource, /url\.password/);
-  assert.match(oauthSource, /url\.hash/);
+  assert.match(oauthSource, /!isAllowedOAuthRedirectUri\(value\)/);
   assert.match(oauthSource, /client\.redirect_uris\.includes\(redirectUri\)/);
   assert.match(oauthSource, /codeRow\.redirect_uri !== redirectUri/);
   assert.match(oauthSource, /form\.getAll\(name\)/);
@@ -181,5 +178,5 @@ test("the consent page is non-cacheable and cannot be framed", () => {
   assert.equal(response.headers.get("referrer-policy"), "no-referrer");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.match(proxySource, /request\.nextUrl\.pathname === "\/oauth\/authorize"/);
-  assert.match(proxySource, /applyAiConsentSecurityHeaders\(response\)/);
+  assert.match(proxySource, /applyAiConsentSecurityHeaders\(\s*response,\s*request\.nextUrl\.searchParams\.get\("redirect_uri"\)/);
 });
