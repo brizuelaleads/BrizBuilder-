@@ -9,6 +9,7 @@ import {
   Download,
   KeyRound,
   Palette,
+  Pencil,
   PlugZap,
   ShieldCheck,
   Smartphone,
@@ -64,22 +65,23 @@ function readImage(file: File): Promise<Picked> {
 }
 
 /**
- * Crop and zoom a logo inside a square frame. At 1x the whole picture fits
- * (contain); zooming in up to 5x and dragging chooses the part to keep. What
- * the frame shows is exactly what is uploaded, at 256x256, transparent where
- * the picture does not reach.
+ * Crop and zoom a logo inside a square frame. At 1x the picture fills the
+ * frame; zooming in up to 5x and dragging chooses the part to keep. What the
+ * frame shows is exactly what is uploaded at 256x256.
  */
 function LogoCropper({ picked, busy, onCancel, onUse }: { picked: Picked; busy: boolean; onCancel: () => void; onUse: (dataUrl: string) => void }) {
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
-  const fit = Math.min(FRAME / picked.width, FRAME / picked.height);
+  const fit = Math.max(FRAME / picked.width, FRAME / picked.height);
   const shownWidth = picked.width * fit * zoom;
   const shownHeight = picked.height * fit * zoom;
-  // Keep the picture's centre inside the frame so it can never be lost.
+  // Limit panning to the part of the image that extends beyond the frame.
+  const maxX = Math.max(0, (shownWidth - FRAME) / 2);
+  const maxY = Math.max(0, (shownHeight - FRAME) / 2);
   const clamp = (x: number, y: number) => ({
-    x: Math.max(-shownWidth / 2, Math.min(shownWidth / 2, x)),
-    y: Math.max(-shownHeight / 2, Math.min(shownHeight / 2, y)),
+    x: Math.max(-maxX, Math.min(maxX, x)),
+    y: Math.max(-maxY, Math.min(maxY, y)),
   });
   const position = clamp(offset.x, offset.y);
   const left = (FRAME - shownWidth) / 2 + position.x;
@@ -422,8 +424,10 @@ function PasswordForm({ mutate }: { mutate: Mutate }) {
 
 /** One business's profile. Keyed by business so switching resets the form. */
 function BusinessForm({ client, canEdit, mutate }: { client: CrmClient; canEdit: boolean; mutate: Mutate }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -453,6 +457,7 @@ function BusinessForm({ client, canEdit, mutate }: { client: CrmClient; canEdit:
         `${value("businessName") || "Business"} saved.`,
       );
       setDirty(false);
+      setEditing(false);
     } catch {
       // mutate shows the server's reason in the error banner.
     } finally {
@@ -463,8 +468,41 @@ function BusinessForm({ client, canEdit, mutate }: { client: CrmClient; canEdit:
   const zones = TIME_ZONES.includes(client.timeZone) ? TIME_ZONES : [client.timeZone, ...TIME_ZONES];
 
   return (
-    <form className="crm-set-form is-grid" onSubmit={(event) => void submit(event)} onChange={() => setDirty(true)}>
-      <fieldset disabled={!canEdit || busy}>
+    <form
+      ref={formRef}
+      className={`crm-set-form is-grid${editing ? " is-editing" : ""}`}
+      onSubmit={(event) => void submit(event)}
+      onChange={() => editing && setDirty(true)}
+    >
+      {canEdit ? (
+        <div className="crm-set-profile-actions">
+          {editing ? (
+            <>
+              <span>{dirty ? "Unsaved changes" : "Editing profile"}</span>
+              <button
+                type="button"
+                className="crm-button-secondary"
+                disabled={busy}
+                onClick={() => {
+                  formRef.current?.reset();
+                  setDirty(false);
+                  setEditing(false);
+                }}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="crm-button-primary" disabled={busy || !dirty}>
+                {busy ? "Saving..." : "Save profile"}
+              </button>
+            </>
+          ) : (
+            <button type="button" className="crm-button-secondary" onClick={() => setEditing(true)}>
+              <Pencil aria-hidden="true" />Edit profile
+            </button>
+          )}
+        </div>
+      ) : null}
+      <fieldset disabled={!canEdit || !editing || busy}>
         <legend>Business</legend>
         <label className="is-wide">
           <span>Business name</span>
@@ -479,7 +517,7 @@ function BusinessForm({ client, canEdit, mutate }: { client: CrmClient; canEdit:
           <input name="website" type="url" defaultValue={client.website ?? ""} placeholder="https://" maxLength={200} />
         </label>
       </fieldset>
-      <fieldset disabled={!canEdit || busy}>
+      <fieldset disabled={!canEdit || !editing || busy}>
         <legend>Contact</legend>
         <label>
           <span>Phone</span>
@@ -508,7 +546,7 @@ function BusinessForm({ client, canEdit, mutate }: { client: CrmClient; canEdit:
           </label>
         </div>
       </fieldset>
-      <fieldset disabled={!canEdit || busy}>
+      <fieldset disabled={!canEdit || !editing || busy}>
         <legend>Operations</legend>
         <label>
           <span>Time zone</span>
@@ -538,16 +576,9 @@ function BusinessForm({ client, canEdit, mutate }: { client: CrmClient; canEdit:
           <textarea name="notes" rows={3} defaultValue={client.notes} maxLength={1500} />
         </label>
       </fieldset>
-      {canEdit ? (
-        <footer>
-          {dirty ? <span className="crm-set-unsaved">Unsaved changes</span> : null}
-          <button type="submit" className="crm-button-primary" disabled={busy || !dirty}>
-            {busy ? "Saving..." : "Save business"}
-          </button>
-        </footer>
-      ) : (
+      {!canEdit ? (
         <p className="crm-set-muted">Only agency admins can change business details.</p>
-      )}
+      ) : null}
     </form>
   );
 }

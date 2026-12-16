@@ -2022,6 +2022,7 @@
 #crm-app .has-logo { overflow: hidden; padding: 0; background: #fff !important; box-shadow: inset 0 0 0 1px rgb(15 23 42 / 8%); }
 #crm-app .has-logo > img { display: block; width: 100%; height: 100%; padding: 3px; object-fit: contain; }
 #crm-app .crm-account-avatar.has-logo, #crm-app .crm-org-card > .has-logo { color: transparent; }
+#crm-app .crm-sidebar :is(.crm-org-card > .has-logo, .crm-account-avatar.has-logo) > img { object-fit: cover; padding: 0; }
 
 /* Settings > Business profiles: the logo row. */
 #crm-app .crm-set-logo { display: flex; align-items: center; gap: 18px; }
@@ -2030,7 +2031,7 @@
 #crm-app .crm-set-logo span { font-size: 13px; color: var(--crm-muted); }
 #crm-app .crm-set-logo span.is-error { color: #a11d32; }
 #crm-app .crm-set-logo-mark { display: grid; place-items: center; flex-shrink: 0; width: 76px; height: 76px; border-radius: 18px; background: var(--crm-accent); color: var(--crm-on-accent, #fff); font-size: 24px; font-weight: 700; }
-#crm-app .crm-set-logo-mark.has-logo > img { padding: 6px; }
+#crm-app .crm-set-logo-mark.has-logo > img { object-fit: cover; padding: 0; }
 #crm-app .crm-set-logo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 #crm-app .crm-set-logo-actions .crm-button-secondary { --btn-h: 36px; --btn-px: 14px; --btn-fs: 13px; --btn-gap: 8px; cursor: pointer; }
 #crm-app .crm-set-logo-actions svg { width: 15px; height: 15px; }
@@ -2039,9 +2040,16 @@
 #crm-app .crm-set-upload:has(input:focus-visible) { outline: 2px solid var(--crm-accent); outline-offset: 2px; }
 #crm-app .crm-set-upload.is-busy { opacity: .6; pointer-events: none; }
 #crm-app[data-theme="glass"] .crm-set-logo span.is-error { color: #ffa3b0; }
+#crm-app .crm-set-profile-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding-bottom: 4px; }
+#crm-app .crm-set-profile-actions > span { margin-right: auto; color: var(--crm-muted); font-size: 13px; }
+#crm-app .crm-set-profile-actions button { --btn-h: 38px; --btn-px: 14px; --btn-fs: 13px; }
+#crm-app .crm-set-profile-actions svg { width: 15px; height: 15px; }
+#crm-app .crm-set-form:not(.is-editing) fieldset:disabled :is(input, select, textarea) { opacity: 1; color: var(--crm-ink); -webkit-text-fill-color: var(--crm-ink); cursor: default; }
 @media (max-width: 640px) {
   #crm-app .crm-set-logo { align-items: flex-start; }
   #crm-app .crm-set-logo-mark { width: 60px; height: 60px; border-radius: 14px; font-size: 20px; }
+  #crm-app .crm-set-profile-actions { flex-wrap: wrap; }
+  #crm-app .crm-set-profile-actions > span { flex: 1 0 100%; }
 }
 
 /* Agency card footer actions: Settings (admins only) and Delete. */
