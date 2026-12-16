@@ -237,12 +237,12 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
   const needsReconnect =
     data.connection?.status === "attention" || data.connection?.status === "revoked";
   const readyQuery = readySearch.trim().toLowerCase();
+  const readySearchTerms = readyQuery.split(/\s+/);
   const readyMatches = readyQuery
-    ? data.readyToInvoice.filter((job) =>
-        [job.name, job.email, job.service].some((value) =>
-          (value ?? "").toLowerCase().includes(readyQuery),
-        ),
-      )
+    ? data.readyToInvoice.filter((job) => {
+        const searchable = [job.name, job.email, job.service].join(" ").toLowerCase();
+        return readySearchTerms.every((term) => searchable.includes(term));
+      })
     : data.readyToInvoice;
   const readyCollapsed = !readyQuery && !readyExpanded && readyMatches.length > READY_PREVIEW;
   const readyShown = readyCollapsed ? readyMatches.slice(0, READY_PREVIEW) : readyMatches;
@@ -397,33 +397,31 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
                     are filled in for you. Check it and send.
                   </span>
                 </div>
-                <Badge tone="blue">{data.readyToInvoice.length}</Badge>
-              </header>
-              {data.readyToInvoice.length > READY_PREVIEW ? (
-                <div className="crm-square-ready-tools">
-                  <label className="crm-search">
-                    <Search aria-hidden="true" />
-                    <input
-                      type="search"
-                      value={readySearch}
-                      onChange={(event) => setReadySearch(event.target.value)}
-                      placeholder="Find a won job by name, email or service"
-                      aria-label="Search won jobs"
-                    />
-                  </label>
-                  {readyQuery ? (
-                    <span role="status">
-                      {readyMatches.length} of {data.readyToInvoice.length} jobs
-                    </span>
-                  ) : null}
+                <div aria-live="polite" aria-atomic="true">
+                  <Badge tone="blue">
+                    {readyQuery ? `${readyMatches.length} of ` : ""}
+                    {data.readyToInvoice.length} {data.readyToInvoice.length === 1 ? "job" : "jobs"}
+                  </Badge>
                 </div>
-              ) : null}
+              </header>
+              <div className="crm-square-ready-tools">
+                <label className="crm-search">
+                  <Search aria-hidden="true" />
+                  <input
+                    type="search"
+                    aria-label="Search ready-to-invoice jobs"
+                    placeholder="Search by name, email, or service"
+                    value={readySearch}
+                    onChange={(event) => setReadySearch(event.target.value)}
+                  />
+                </label>
+              </div>
               {readyShown.length ? null : (
-                <p className="crm-square-recurring-empty">
+                <p className="crm-square-ready-no-results">
                   No won jobs match &ldquo;{readySearch.trim()}&rdquo;.
                 </p>
               )}
-              <ul>
+              <ul hidden={readyShown.length === 0}>
                 {readyShown.map((job) => (
                   <li key={job.leadId}>
                     <span className="crm-square-ready-icon" aria-hidden="true">

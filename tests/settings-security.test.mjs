@@ -50,8 +50,8 @@ test("Settings saves only through permission-checked server actions", () => {
   assert.doesNotMatch(settingsSource, /fetch\(/, "no direct requests from Settings");
   // The password is checked in the browser too: 12 characters and confirmed.
   assert.match(settingsSource, /const ready = password\.length >= 12 && confirm === password;/);
-  // Business details are read-only without the permission.
-  assert.match(settingsSource, /<fieldset disabled=\{!canEdit \|\| busy\}>/);
+  // All three sections stay read-only until an authorized editor enters edit mode.
+  assert.equal(settingsSource.match(/<fieldset disabled=\{!canEdit \|\| !editing \|\| busy\}>/g)?.length, 3);
   assert.match(settingsSource, /canEdit=\{can\("clients\.manage"\)\}/);
 });
 
