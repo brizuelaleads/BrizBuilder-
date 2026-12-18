@@ -4007,10 +4007,11 @@ export async function getSupabaseCrmBootstrap(
   // account for agency viewers. Fault-isolated: a Square hiccup must not take
   // the CRM down.
   let squareConnections: CrmSquareStatus[] = [];
+  const squareAppointments: CrmAppointment[] = [];
   try {
     const squareClientIds = clientRows.map((row) => String(row.id));
     const rows = (await assertOk(
-        query<AnyRecord>("square_connections", "client_id,status,environment,merchant_name,location_name,connected_at"),
+        query<AnyRecord>("square_connections", "id,client_id,status,environment,merchant_name,location_name,connected_at,scopes"),
     )) as AnyRecord[] | null;
     squareConnections = (rows ?? [])
       .filter((row) =>
@@ -4024,8 +4025,29 @@ export async function getSupabaseCrmBootstrap(
         locationName: row.location_name ? String(row.location_name) : null,
         connectedAt: row.connected_at ? String(row.connected_at) : null,
       }));
-  } catch (error) {
-    console.error("Square status could not be loaded.", error);
+    const bookingAccounts = (rows ?? []).filter(row => row.environment === "production" &&
+      ["connected", "attention"].includes(row.status) && squareClientIds.includes(String(row.client_id)) &&
+      row.scopes?.includes("APPOINTMENTS_ALL_READ"));
+    if (bookingAccounts.length) {
+      // Keep these out of lead linkage, editable appointments and ad metrics.
+      const imported = await assertOk(query<AnyRecord>("square_booking_records",
+        "id,client_id,contact_id,customer_name,status,starts_at,ends_at")
+        .in("connection_id", bookingAccounts.map(row => row.id))
+        .not("first_confirmed_at", "is", null).order("starts_at", { ascending: false })) as AnyRecord[] | null;
+      for (const row of imported ?? []) {
+        const client = clientRows.find(c => c.id === row.client_id);
+        if (!client) continue;
+        squareAppointments.push({
+          id: "square:" + row.id, source: "square", clientId: String(row.client_id),
+          clientName: String(client.business_name ?? "Client"), leadId: null, contactId: String(row.contact_id ?? ""),
+          contactName: String(row.customer_name || "Square customer"), assignedEmployee: null,
+          serviceType: "Square online booking", startsAt: String(row.starts_at), endsAt: String(row.ends_at),
+          address: null, notes: "", status: String(row.status),
+        });
+      }
+    }
+  } catch {
+    console.error("Square status or appointments could not be loaded.");
   }
 
   // Fault-isolated for the same reason as the reads above. Only a client user
@@ -4216,6 +4238,7 @@ export async function getSupabaseCrmBootstrap(
     customFieldValues: [],
     customValues: [],
     squareConnections,
+    squareAppointments,
     squareMode: squareEnvironment(),
     socialPlannerAvailable: true,
     featureFlags: defaultFeatureFlags(clientRows),

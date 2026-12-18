@@ -10,7 +10,7 @@ import { runNotificationSweeps } from "../lib/notification-sweeps";
 import { sweepGoogleProfileAlerts } from "../lib/google-profile-alerts";
 import { syncMetaAdsInsights } from "../lib/meta-ads-sync";
 import { advanceMetaAdsBackfills } from "../lib/meta-ads-backfill";
-import { runRecurringSquareBilling } from "../db/supabase-square";
+import { runRecurringSquareBilling, runSquareBookingSync } from "../db/supabase-square";
 import { legacyPasswordResetRedirect } from "../lib/password-recovery-url";
 
 interface Env {
@@ -92,6 +92,13 @@ const worker = {
     }
 
     const response = await handler.fetch(request, env, ctx);
+    if (url.pathname === "/api/integrations/square/webhook" && response.ok &&
+        response.headers.get("X-Briz-Booking-Queued") === "1") {
+      ctx.waitUntil(runSquareBookingSync().catch(() => console.error("Square booking job deferred.")));
+      const secured = secureResponse(response);
+      secured.headers.delete("X-Briz-Booking-Queued");
+      return secured;
+    }
     return secureResponse(response);
   },
 
@@ -114,6 +121,9 @@ const worker = {
     // event, so they ride the same tick. Kept as a separate waitUntil so
     // neither job can delay or fail the other.
     ctx.waitUntil(runNotificationSweeps());
+    ctx.waitUntil(
+      runSquareBookingSync(true).catch(() => console.error("Square booking sync could not run.")),
+    );
     // Google profile alerts call Google twice per business, so they run once an
     // hour (the first tick of each hour) rather than on every 15-minute tick.
     if (new Date(controller.scheduledTime).getUTCMinutes() < 15) {

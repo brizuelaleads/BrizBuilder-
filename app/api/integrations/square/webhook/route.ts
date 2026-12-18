@@ -45,8 +45,10 @@ export async function POST(request: Request) {
   }
 
   try {
-    await handleSquareWebhook(event);
-    return Response.json({ received: true }, { headers: NO_STORE });
+    const result = await handleSquareWebhook(event);
+    const headers = new Headers(NO_STORE);
+    if ("bookingQueued" in result && result.bookingQueued) headers.set("X-Briz-Booking-Queued", "1");
+    return Response.json({ received: true }, { headers });
   } catch {
     // A 5xx makes Square retry; the event id can be claimed again once it has
     // been marked failed.

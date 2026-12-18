@@ -25,7 +25,8 @@ export async function GET(request: Request) {
     const scope = parseSquareScope(params.get("scope"), params.get("clientId"));
     if (scope.kind === "client") back.searchParams.set("client", scope.clientId);
     else back.searchParams.set("payments_scope", "agency");
-    return noStoreRedirect(await beginSquareConnect(user, scope));
+    const purpose = params.get("purpose") === "bookings" ? "bookings" : "invoices";
+    return noStoreRedirect(await beginSquareConnect(user, scope, purpose));
   } catch (error) {
     back.searchParams.set(
       "connection_error",

@@ -247,6 +247,7 @@ export type CrmTask = {
 };
 
 export type CrmAppointment = {
+  source?: "square";
   id: string;
   clientId: string;
   clientName: string;
@@ -735,6 +736,7 @@ export type CrmBootstrap = {
   stages: CrmStage[];
   tasks: CrmTask[];
   appointments: CrmAppointment[];
+  squareAppointments?: CrmAppointment[];
   activities: CrmActivity[];
   notes: CrmNote[];
   calls: CrmCall[];

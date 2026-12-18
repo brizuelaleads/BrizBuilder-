@@ -651,6 +651,7 @@ export function CalendarView({
                       <CalendarEventPopover
                         appointment={openAppointment}
                         onOpenLead={(() => {
+                          if (!openAppointment.leadId && !openAppointment.contactId) return undefined;
                           const matches = leads.filter((lead) => lead.clientId === openAppointment.clientId && (openAppointment.leadId ? lead.id === openAppointment.leadId : lead.contactId === openAppointment.contactId));
                           return matches.length === 1 ? () => { closeEvent(); onOpenLead(matches[0]); } : undefined;
                         })()}
@@ -660,7 +661,7 @@ export function CalendarView({
                         onClose={closeEvent}
                         mutate={mutate}
                         onDelete={deleteAppointment}
-                        onEdit={canEditAppointments ? () => {
+                        onEdit={canEditAppointments && openAppointment.source !== "square" ? () => {
                           closeEvent();
                           setEditingId(openAppointment.id);
                         } : undefined}
@@ -685,10 +686,10 @@ export function CalendarView({
                       <div>
                         <strong>{appointment.contactName}</strong>
                         <p>{appointment.serviceType} · {appointment.clientName}</p>
-                        <small>{appointment.address ?? "Address not provided"}</small>
+                        <small>{appointment.source === "square" ? "Manage in Square" : appointment.address ?? "Address not provided"}</small>
                       </div>
                       <div className="crm-calendar-list-actions">
-                        {canEditAppointments ? (
+                        {canEditAppointments && appointment.source !== "square" ? (
                           <>
                             <select value={appointment.status} onChange={(event) => void mutate({ action: "update_appointment_status", appointmentId: appointment.id, status: event.target.value }, "Appointment status updated")} aria-label={`Status for ${appointment.contactName}`}>
                               {APPOINTMENT_STATUSES.map((status) => <option key={status} value={status}>{APPOINTMENT_STATUS_LABELS[status]}</option>)}
@@ -843,6 +844,7 @@ function CalendarEventPopover({
       <div className="crm-cal-popover-title">
         <h3>{onOpenLead ? <button type="button" className="crm-cal-lead-link" onClick={onOpenLead} aria-label={`Open lead details for ${appointment.contactName}`}>{appointment.contactName}</button> : appointment.contactName}</h3>
         <p>{appointment.serviceType}</p>
+        {appointment.source === "square" ? <small>Manage this appointment in Square.</small> : null}
       </div>
       <dl>
         <div><dt>When</dt><dd>{starts.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}, {timeRange(starts, ends)}</dd></div>

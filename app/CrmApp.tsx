@@ -592,7 +592,7 @@ export function CrmApp({
         window.setTimeout(() => setToast(""), 5000);
       } else if (query.get("connected") === "square") {
         setToast(
-          "Square connected. Invoices are paid straight into that Square account.",
+          "Square connected. Review your settings in Payments.",
         );
         window.setTimeout(() => setToast(""), 5000);
       } else if (query.get("connected") === "google_calendar") {
@@ -665,7 +665,10 @@ export function CrmApp({
       effectiveSelectedClientId === "all" ||
       task.clientId === effectiveSelectedClientId,
   );
-  const filteredAppointments = data.appointments.filter(
+  const appointmentsForView = view === "calendar" && data.squareAppointments?.length
+    ? data.appointments.concat(data.squareAppointments).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
+    : data.appointments;
+  const filteredAppointments = appointmentsForView.filter(
     (appointment) =>
       effectiveSelectedClientId === "all" ||
       appointment.clientId === effectiveSelectedClientId,

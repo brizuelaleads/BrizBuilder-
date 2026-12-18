@@ -593,10 +593,11 @@ export function ConnectionsView({
       id: "square",
       logo: "/integrations/square.svg",
       name: "Square",
-      description: "Invoices and payments through the business's own Square account",
+      description: "Track online bookings or enable invoicing with Square",
       status: squareStatus,
       view: "payments",
-      connectHref: `/api/integrations/square/connect?clientId=${encodeURIComponent(clientId)}`,
+      connectHref: `/dashboard?view=payments&client=${encodeURIComponent(clientId)}`,
+      connectLabel: "Choose Square access",
       facts: [
         ["Merchant", squareConnection?.merchantName ?? "Not connected"],
         ["Location", squareConnection ? (squareConnection.locationName ?? "—") + (squareConnection.environment === "sandbox" ? " (sandbox)" : "") : "—"],

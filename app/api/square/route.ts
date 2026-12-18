@@ -6,6 +6,7 @@ import {
   deleteSquareInvoiceForScope,
   disconnectSquare,
   getSquareWorkspace,
+  manageSquareBookings,
   parseSquareScope,
   sendSquareInvoice,
   setRecurringPlanStatus,
@@ -107,6 +108,14 @@ export async function POST(request: Request) {
     const scope = parseSquareScope(input.scope, input.clientId);
     let result: unknown;
     switch (input.action) {
+      case "booking_locations":
+      case "booking_preview":
+      case "booking_activate":
+      case "booking_pause":
+      case "booking_resume":
+      case "booking_retry":
+        result = await manageSquareBookings(user, scope, input);
+        break;
       case "create_invoice":
         result = await createSquareInvoiceForScope(user, scope, input.invoice, file);
         break;

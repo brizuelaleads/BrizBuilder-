@@ -12,6 +12,7 @@ import {
   type RecurringFrequency,
 } from "../../../lib/square-core";
 import { Badge, EmptyState, Modal, dateTime, shortDate } from "../ui";
+import { SquareBookings } from "./SquareBookings";
 
 export type SquareScopeChoice =
   | { kind: "agency"; label: string }
@@ -262,6 +263,10 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
         </div>
       ) : null}
 
+      {data.configured && scope.kind === "client" ? (
+        <SquareBookings data={data} clientId={scope.clientId} connectHref={connectHref} onData={setData} />
+      ) : null}
+
       {!data.configured ? (
         <section className="crm-empty-state">
           <h3>Square is not set up on BrizBuilder yet</h3>
@@ -287,7 +292,7 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
           <div className="crm-stripe-connect-actions">
             {data.canConnect ? (
               <a className="crm-button-primary" href={connectHref}>
-                Connect with Square
+                Connect Square invoicing
               </a>
             ) : (
               <span>Only the business owner can connect Square.</span>
@@ -332,13 +337,15 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
               <Badge tone={needsReconnect ? "red" : "green"}>
                 {needsReconnect ? "Action needed" : "Connected"}
               </Badge>
-              <button
+              {data.canInvoice ? <button
                 type="button"
                 disabled={busy === "sync" || needsReconnect}
                 onClick={() => void act({ action: "sync" }, "Payment status is up to date.", "sync")}
               >
                 <RefreshCw aria-hidden="true" /> {busy === "sync" ? "Checking…" : "Refresh status"}
-              </button>
+              </button> : data.canConnect ? (
+                <a className="crm-button-secondary" href={connectHref}>Add invoicing</a>
+              ) : null}
             </div>
           </section>
 
@@ -346,10 +353,11 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
             <div className="crm-stripe-attention red" role="status">
               <strong>Reconnect Square</strong>
               <span>{data.connection.lastError ?? "Square needs to be connected again."}</span>
-              {data.canConnect ? <a href={connectHref}>Reconnect</a> : null}
+              {data.canConnect ? <a href={data.canInvoice ? connectHref : connectHref + "&purpose=bookings"}>Reconnect</a> : null}
             </div>
           ) : null}
 
+          {data.canInvoice && <>
           {data.connection.environment !== "production" ? (
             <div className="crm-stripe-mode-note" role="note">
               <strong>Square sandbox.</strong>
@@ -773,6 +781,7 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
             )}
           </section>
 
+          </>}
           {data.canConnect ? (
             <section className="crm-stripe-danger-zone">
               <div>
@@ -780,6 +789,7 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
                 <p>
                   This removes BrizBuilder&apos;s access. The Square account,
                   its invoices and its money are not affected.
+                  {data.bookings?.since && " Imported appointments will be removed from BrizBuilder. All bookings stay in Square."}
                 </p>
               </div>
               <button
@@ -788,7 +798,9 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
                 disabled={busy === "disconnect"}
                 onClick={() =>
                   window.confirm(
-                    "Disconnect Square from BrizBuilder? Invoices already sent stay in Square, but their status will stop updating here.",
+                    data.bookings?.since
+                      ? "Disconnect Square and remove imported appointments from BrizBuilder? Existing bookings and invoices stay in Square."
+                      : "Disconnect Square from BrizBuilder? Invoices already sent stay in Square, but their status will stop updating here.",
                   ) &&
                   void act({ action: "disconnect" }, "Square disconnected.", "disconnect")
                 }

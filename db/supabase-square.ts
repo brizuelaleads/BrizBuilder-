@@ -17,8 +17,13 @@ import {
 } from "./supabase-crm";
 import type { CrmRole } from "./crm";
 import { getSupabaseAdminClient } from "../lib/supabase/server";
+import { canReadBookings, isBookingOnly, requestedSquareScopes } from "../lib/square-bookings";
+import {
+  bookingSettings, configureBookings, drainBookingQueue, scanBookingWindows,
+} from "./square-booking-sync";
 import {
   SquareApiError,
+  checkSquareGrant,
   attachSquareInvoicePdf,
   buildSquareAuthorizationUrl,
   cancelSquareInvoice,
@@ -143,6 +148,10 @@ async function authorize(
 
   const allowed = need === "connect" ? canConnect : canInvoice;
   if (!allowed) throw new Error("Forbidden");
+  if (need === "invoice" && clientId) {
+    const current = await connectionFor(context.organizationId, clientId);
+    if (isBookingOnly(current?.scopes)) throw new Error("Enable Square invoicing first.");
+  }
   return { context, clientId, canConnect, canInvoice };
 }
 
@@ -186,6 +195,8 @@ async function markAttention(connection: Row, message: string) {
         updated_at: now,
       })
       .eq("id", connection.id)
+      .eq("connected_at", connection.connected_at)
+      .is("disconnected_at", null)
       .eq("organization_id", connection.organization_id),
   );
 }
@@ -251,6 +262,8 @@ async function liveAccessToken(connection: Row | null): Promise<string> {
         updated_at: new Date().toISOString(),
       })
       .eq("id", connection.id)
+      .eq("connected_at", connection.connected_at)
+      .is("disconnected_at", null)
       .eq("organization_id", organizationId),
   );
   return tokens.accessToken;
@@ -485,6 +498,7 @@ function savedItemsFrom(invoices: Row[]): SquareWorkspace["savedItems"] {
 }
 
 export type SquareWorkspace = {
+  bookings: Awaited<ReturnType<typeof bookingSettings>> | null;
   scope: "agency" | "client";
   configured: boolean;
   /** Setting names only, and only for agency owners. */
@@ -569,11 +583,14 @@ export async function getSquareWorkspace(
   user: ChatGPTUser,
   scope: SquareScope,
 ): Promise<SquareWorkspace> {
-  const { context, clientId, canConnect, canInvoice } = await authorize(user, scope, "view");
+  const { context, clientId, canConnect, canInvoice: invoiceRole } = await authorize(user, scope, "view");
   const runtime = getSquareRuntimeStatus();
   const connection = await connectionFor(context.organizationId, clientId);
   const visible =
     connection && connection.status !== "disconnected" ? connection : null;
+  const canInvoice = invoiceRole && !isBookingOnly(visible?.scopes);
+  const bookings = clientId && visible && canReadBookings(visible.scopes)
+    ? await bookingSettings(visible) : null;
 
   const rows = ((await assertOk(
     scoped(
@@ -610,6 +627,7 @@ export async function getSquareWorkspace(
     missingSettings: AGENCY_OWNER_ROLES.includes(context.role) ? runtime.missing : [],
     environment: runtime.environment,
     webhookReady: runtime.webhookReady,
+    bookings,
     canConnect,
     canInvoice,
     connection: visible
@@ -640,10 +658,15 @@ export async function getSquareWorkspace(
 export async function beginSquareConnect(
   user: ChatGPTUser,
   scope: SquareScope,
+  purpose: "bookings" | "invoices" = "invoices",
 ): Promise<string> {
   const { context, clientId } = await authorize(user, scope, "connect");
+  if (purpose === "bookings" && !clientId) throw new Error("Choose a business for bookings.");
   if (!getSquareRuntimeStatus().ready)
     throw new Error("Square is not configured on BrizBuilder yet.");
+
+  const current = await connectionFor(context.organizationId, clientId);
+  const requested = requestedSquareScopes(SQUARE_SCOPES, isLive(current) ? current.scopes : [], purpose);
 
   const state = `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll("-", "");
   const now = new Date();
@@ -658,11 +681,12 @@ export async function beginSquareConnect(
       organization_id: context.organizationId,
       client_id: clientId,
       state_hash: await sha256Hex(state),
+      requested_scopes: requested,
       requested_by_email: context.email,
       expires_at: new Date(now.getTime() + STATE_LIFETIME_MS).toISOString(),
     }),
   );
-  return buildSquareAuthorizationUrl(state);
+  return buildSquareAuthorizationUrl(state, requested);
 }
 
 /**
@@ -719,6 +743,11 @@ export async function finishSquareConnect(
 
     const tokens = await exchangeSquareCode(code);
     const profile = await getSquareMerchantProfile(tokens.accessToken);
+    const requested = (authorization.requested_scopes ?? [...SQUARE_SCOPES]) as string[];
+    if (profile.merchantId !== tokens.merchantId || (!clientId && canReadBookings(requested)))
+      throw new Error("Square account does not match this request.");
+    if (canReadBookings(requested))
+      await checkSquareGrant(tokens.accessToken, profile.merchantId, requested);
     const environment = squareEnvironment();
 
     // One Square account, one place in BrizBuilder.
@@ -754,7 +783,7 @@ export async function finishSquareConnect(
       location_name: profile.locationName,
       country: profile.country,
       currency: profile.currency,
-      scopes: [...SQUARE_SCOPES],
+      scopes: requested,
       access_token_ciphertext: access.ciphertext,
       access_token_iv: access.iv,
       refresh_token_ciphertext: refresh.ciphertext,
@@ -772,12 +801,17 @@ export async function finishSquareConnect(
     };
 
     const existing = await connectionFor(context.organizationId, clientId);
+    if (isLive(existing) && (existing.environment !== environment ||
+      existing.merchant_id !== profile.merchantId ||
+      existing.scopes.some((permission: string) => !requested.includes(permission))))
+      throw new Error("This would replace an active account or remove access. Reconnect the same account from Payments.");
     const saved = (await assertOk(
       existing
         ? supabase()
             .from("square_connections")
             .update(values)
             .eq("id", existing.id)
+            .eq("updated_at", existing.updated_at)
             .eq("organization_id", context.organizationId)
             .select("id")
             .single()
@@ -1380,6 +1414,14 @@ export async function syncSquareInvoices(user: ChatGPTUser, scope: SquareScope) 
  */
 export async function handleSquareWebhook(event: SquareWebhookEvent) {
   const environment = squareEnvironment();
+  if (event.bookingId) {
+    // Inserting one durable job also claims the receipt, atomically.
+    const queued = await assertOk(supabase().rpc("enqueue_square_booking", {
+      p_environment: environment, p_merchant: event.merchantId,
+      p_event: event.eventId, p_booking: event.bookingId,
+    }));
+    return { bookingQueued: Boolean(queued) };
+  }
   const claimed = await assertOk(
     supabase().rpc("claim_provider_webhook_event", {
       p_provider: "square",
@@ -1469,6 +1511,36 @@ export async function handleSquareWebhook(event: SquareWebhookEvent) {
         .eq("event_id", event.eventId),
     );
     throw error;
+  }
+}
+
+export async function manageSquareBookings(
+  user: ChatGPTUser, scope: SquareScope, input: Record<string, unknown>,
+) {
+  const { context, clientId } = await authorize(user, scope, "connect");
+  if (!clientId) throw new Error("Choose a business first.");
+  const connection = await connectionFor(context.organizationId, clientId);
+  if (!isLive(connection) || !canReadBookings(connection.scopes))
+    throw new Error("Connect Square appointments first.");
+  const result = await configureBookings(connection, input, liveAccessToken).catch(error => {
+    if (error instanceof SquareApiError) {
+      if (error.unauthorized || error.status === 403)
+        throw new Error("Reconnect Square and check appointment access for this account.");
+      throw new Error("Square could not check this location. Try again shortly.");
+    }
+    throw error;
+  });
+  if (result.changed) await writeSupabaseAuditEvent(context, "square.bookings." + result.changed,
+    "square_connection", String(connection.id), {}, clientId);
+  return result;
+}
+
+export async function runSquareBookingSync(reconcile = false) {
+  if (!getSquareRuntimeStatus().ready) return;
+  try {
+    if (reconcile) await scanBookingWindows(liveAccessToken);
+  } finally {
+    await drainBookingQueue(liveAccessToken);
   }
 }
 
@@ -1699,7 +1771,7 @@ async function runPlan(plan: Row, now: Date): Promise<"sent" | "skipped" | "fail
   const period = String(plan.next_run_on);
 
   const connection = await connectionFor(organizationId, clientId);
-  if (!isLive(connection) || !connection.location_id || !connection.currency) {
+  if (!isLive(connection) || isBookingOnly(connection.scopes) || !connection.location_id || !connection.currency) {
     // Not claimed: the period stays due and is billed once Square is back.
     const message = "Square is not connected, so this plan is waiting. Reconnect Square and the invoice goes out within 15 minutes.";
     if (plan.last_error !== message)

@@ -3,6 +3,8 @@
 // checks and token encryption. Kept free of imports so it can be exercised
 // directly by the test suite; lib/square.ts adds configuration and network.
 
+import { bookingNotification } from "./square-bookings.ts";
+
 export type SquareEnvironment = "sandbox" | "production";
 
 /**
@@ -506,6 +508,7 @@ export type SquareWebhookEvent = {
   eventId: string;
   type: string;
   merchantId: string;
+  bookingId?: string | null;
   invoice: SquareInvoiceSummary | null;
   /** Set for invoice.deleted, which carries only the id. */
   deletedInvoiceId: string | null;
@@ -526,6 +529,7 @@ export function parseSquareWebhook(body: string): SquareWebhookEvent {
     throw new Error("Square webhook event is missing its identifiers.");
   const data = asRecord(payload.data);
   const object = asRecord(data.object);
+  const bookingId = bookingNotification(type, data);
   const invoice = type.startsWith("invoice.")
     ? summarizeSquareInvoice(object.invoice)
     : null;
@@ -533,6 +537,7 @@ export function parseSquareWebhook(body: string): SquareWebhookEvent {
     eventId,
     type,
     merchantId,
+    bookingId,
     invoice,
     deletedInvoiceId:
       type === "invoice.deleted" && data.deleted === true ? text(data.id, 255) || null : null,

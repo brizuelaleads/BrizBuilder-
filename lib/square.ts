@@ -167,11 +167,11 @@ async function squareApi(
   return readSquareResponse(response);
 }
 
-export function buildSquareAuthorizationUrl(state: string): string {
+export function buildSquareAuthorizationUrl(state: string, scopes: readonly string[] = SQUARE_SCOPES): string {
   const config = squareConfig();
   const url = new URL(`${config.hosts.oauth}/authorize`);
   url.searchParams.set("client_id", config.applicationId);
-  url.searchParams.set("scope", SQUARE_SCOPES.join(" "));
+  url.searchParams.set("scope", scopes.join(" "));
   url.searchParams.set("state", state);
   url.searchParams.set("redirect_uri", config.redirectUri);
   // Make the owner sign in to Square rather than silently reusing whichever
@@ -297,6 +297,47 @@ export async function getSquareMerchantProfile(
     locationId: asString(location?.id),
     locationName: asString(location?.name),
   };
+}
+
+export async function checkSquareGrant(token: string, merchantId: string, required: string[]) {
+  const response = await fetchSquare(squareConfig().hosts.oauth + "/token/status", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Square-Version": SQUARE_API_VERSION, "Content-Type": "application/json" },
+  });
+  const status = await readSquareResponse(response);
+  const granted = Array.isArray(status.scopes) ? status.scopes : [];
+  if (status.merchant_id !== merchantId || !required.every(scope => granted.includes(scope)))
+    throw new Error("Square did not grant the requested account access. Please reconnect.");
+  // Only enable capabilities the owner explicitly requested here.
+  return required;
+}
+
+export async function listBookingLocations(token: string) {
+  const locations = (await squareApi(token, "GET", "/locations")).locations;
+  return (Array.isArray(locations) ? locations : []).map(asRecord)
+    .filter(row => row.status === "ACTIVE" && asString(row.id))
+    .map(row => ({ id: String(row.id), name: asString(row.name) ?? String(row.id) }));
+}
+
+export async function listSquareBookings(token: string, locationId: string,
+  range: { start_at_min: string; start_at_max: string }, cursor?: string | null) {
+  const params = new URLSearchParams({ ...range, location_id: locationId, limit: "50" });
+  if (cursor) params.set("cursor", cursor);
+  const result = await squareApi(token, "GET", "/bookings?" + params);
+  return {
+    bookings: Array.isArray(result.bookings) ? result.bookings as unknown[] : [],
+    cursor: asString(result.cursor),
+  };
+}
+
+export async function readSquareBooking(token: string, id: string) {
+  const booking = asRecord((await squareApi(token, "GET", "/bookings/" + encodeURIComponent(id))).booking);
+  if (booking.id !== id) throw new Error("Square did not return the requested appointment.");
+  return booking;
+}
+
+export async function readSquareCustomer(token: string, id: string) {
+  return (await squareApi(token, "GET", "/customers/" + encodeURIComponent(id))).customer;
 }
 
 /** Finds the seller's customer with this email, or adds one. Returns its id. */

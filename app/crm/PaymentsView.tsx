@@ -17,7 +17,7 @@ type Provider = "square" | "stripe";
 const AGENCY_SCOPE = "__agency__";
 const AGENCY_OWNER_ROLES: CrmRole[] = ["LB_OWNER", "SUPER_ADMIN", "AGENCY_OWNER"];
 const PROVIDERS: { id: Provider; label: string }[] = [
-  { id: "square", label: "Square invoices" },
+  { id: "square", label: "Square" },
   { id: "stripe", label: "Stripe" },
 ];
 
@@ -147,8 +147,7 @@ export function PaymentsView({
           <p>INVOICES AND PAYMENTS</p>
           <h2>Payments</h2>
           <span>
-            Send invoices and see what has been paid. Each business uses its
-            own payment account, so the money goes straight to them.
+            Track Square bookings, send invoices and see payments. Each business uses its own account.
           </span>
         </div>
         {selectedClientId === "all" ? (
