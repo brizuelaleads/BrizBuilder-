@@ -369,20 +369,20 @@ test("a canceled or failed invoice leaves the job ready to bill", () => {
   assert.match(source, /if \(billed && billed >= String\(lead\.created_at\)\) continue;/);
 });
 
-test("the Payments tab is read in order: money, invoices, bookings, then the account", () => {
+test("Payments keeps invoice controls, scoped activity and settings separate from revenue", () => {
   const view = read("app/crm/payments/SquareWorkspace.tsx");
-  const order = ["<PaymentsMoney", '<Plus aria-hidden="true" /> New invoice', "{data.readyToInvoice.length ? (", "All invoices", 'title="Online bookings"', 'title="Square account"', "Disconnect Square"]
-    .map((mark) => view.lastIndexOf(mark));
-  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), "the sections keep their order");
-  // Money shows whether or not Square is connected; nothing stands in front of it.
+  const activity = read("app/crm/payments/Activity.tsx");
+  const money = read("app/crm/payments/PaymentsMoney.tsx");
+  assert.match(view, /<PaymentsMoney[\s\S]*?<Activity[\s\S]*?<Drawer title="Square settings"[\s\S]*?<SquareBookings[\s\S]*?Disconnect Square/);
   assert.ok(view.indexOf("<PaymentsMoney") < view.indexOf("{!data.configured ? ("));
-  // Every invoice control survived the move.
   for (const action of ["sync", "send_invoice", "cancel_invoice", "delete_invoice", "recurring_status", "disconnect"])
     assert.ok(view.includes(`action: "${action}"`), `${action} is still reachable`);
-  // People who cannot invoice are not shown invoice money.
-  const money = read("app/crm/payments/PaymentsMoney.tsx");
   assert.match(money, /data\.canInvoice \? data\.invoices : \[\]/);
-  assert.match(money, /\{data\.canInvoice \? \(\s*<div className=\{frame\.split\}>/);
+  assert.match(money, /data\.canInvoice && \(?\s*<aside/);
+  assert.match(money, /combined \? money\.revenueCents : collected/);
+  assert.match(activity, /if \(data\.canInvoice\)\s*for \(const invoice of data\.invoices\)/);
+  assert.match(activity, /if \(!client\) return rows/);
+  assert.match(activity, /booking\.source !== "square"/);
 });
 
 test("Ads and Payments both receive the Square bookings, which live apart from the calendar's own", () => {
