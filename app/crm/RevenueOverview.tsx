@@ -30,14 +30,14 @@ export function RevenueOverview({
       <header>
         <div className="crm-dashboard-widget-heading">
           <Wallet aria-hidden="true" />
-          <h3 id="crm-revenue-title">Revenue</h3>
+          <h3 id="crm-revenue-title">Business value</h3>
         </div>
         <small>{rangeLabel}</small>
       </header>
 
       <dl className={styles.sum}>
         <div className={styles.revenue}>
-          <dt>Total revenue</dt>
+          <dt>Won & booked value</dt>
           <dd>{amount(data.revenueCents)}</dd>
           <dd className={styles.note}>{sources.length ? sources.join(" and ") : "Nothing recorded yet"}</dd>
         </div>
@@ -47,11 +47,11 @@ export function RevenueOverview({
           <dd className={styles.note}>{spendNote}</dd>
         </div>
         <div className={styles.equals}>
-          <dt>Left after ads</dt>
+          <dt>Value less spend</dt>
           <dd className={data.leftCents != null && data.leftCents < 0 ? styles.negative : undefined}>
             {amount(data.leftCents)}
           </dd>
-          <dd className={styles.note}>Before your other costs</dd>
+          <dd className={styles.note}>Before other costs</dd>
         </div>
       </dl>
 

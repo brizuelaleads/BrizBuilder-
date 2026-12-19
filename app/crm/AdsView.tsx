@@ -5,7 +5,12 @@ import {
   ArrowRight,
   CalendarDays,
   CircleCheck,
-  CircleDollarSign,
+  Settings2,
+  Search,
+  ChartColumn,
+  Plus,
+  ArrowDownUp,
+  ChevronRight,
   CircleMinus,
   Layers,
   Megaphone,
@@ -25,26 +30,20 @@ import type {
   CrmProviderConnection,
   CrmWebsiteDay,
 } from "../../db/crm";
-import { BookingResults, platformSpendNote } from "./BookingResults";
-import { PageSection, frame } from "./PageSections";
+import { BookingResults, SpendEditor, platformSpendNote } from "./BookingResults";
 import { RevenueOverview } from "./RevenueOverview";
 import { buildAdsMoney } from "../../lib/ads-money";
 import { buildBookingFunnel } from "../../lib/booking-funnel";
 import layout from "./AdsLayout.module.css";
-import {
-  buildAdsReport,
-  type AdsReportAd,
-  type AdsReportCampaign,
-} from "../../lib/meta-ads-report";
+import { buildAdsReport, type AdsReportAd, type AdsReportCampaign } from "../../lib/meta-ads-report";
 import { DAY_MS, timestamp } from "./dashboard-charts";
-import { Badge, EmptyState } from "./ui";
+import { Badge } from "./ui";
 
 // The URL parameters an ad must carry for a click to be traceable. Written out
 // here rather than assembled, so what the operator copies is the literal text
 // in the source.
 const URL_PARAMETERS =
-  "utm_source=meta&utm_medium=paid&utm_campaign={{campaign.id}}" +
-  "&utm_term={{adset.id}}&utm_content={{ad.id}}";
+  "utm_source=meta&utm_medium=paid&utm_campaign={{campaign.id}}" + "&utm_term={{adset.id}}&utm_content={{ad.id}}";
 
 const RANGE_LABELS: Record<string, string> = {
   "7": "Last 7 days",
@@ -53,8 +52,8 @@ const RANGE_LABELS: Record<string, string> = {
   all: "All time",
 };
 
-// The Dashboard's lead-source colours, so a source reads the same on both tabs.
-const SOURCE_COLORS = ["#18b65d", "#ff7a2f", "#6947ff", "#4d8fff", "#9ca3af"];
+// One accent for the largest lead source.
+const SOURCE_COLORS = ["var(--crm-accent)", "#64748b", "#94a3b8", "#b0bbc9", "#cbd5e1"];
 
 const LEAD_STATUS_LABELS: Record<string, string> = {
   NEW: "New",
@@ -127,11 +126,9 @@ function returnVerdict(roas: number | null): {
   label: string;
   icon: LucideIcon;
 } {
-  if (roas == null)
-    return { tone: "neutral", label: "Not enough results yet", icon: CircleMinus };
-  if (roas >= 1)
-    return { tone: "green", label: "Earning more than it costs", icon: CircleCheck };
-  return { tone: "red", label: "Costing more than it has earned", icon: TriangleAlert };
+  if (roas == null) return { tone: "neutral", label: "Not enough results yet", icon: CircleMinus };
+  if (roas >= 1) return { tone: "green", label: "Attributed value covers spend", icon: CircleCheck };
+  return { tone: "red", label: "Attributed value below spend", icon: TriangleAlert };
 }
 
 function Verdict({ roas }: { roas: number | null }) {
@@ -171,38 +168,6 @@ function SnippetBox() {
   );
 }
 
-/**
- * Money out against money in, as two bars on one scale: the comparison a
- * business owner makes in their head, drawn so it does not have to be.
- */
-function MoneyBars({ spentCents, earnedCents }: { spentCents: number | null; earnedCents: number | null }) {
-  const scale = Math.max(spentCents ?? 0, earnedCents ?? 0, 1);
-  const width = (cents: number | null) =>
-    `${cents != null && cents > 0 ? Math.max((cents / scale) * 100, 2) : 0}%`;
-  return (
-    <dl className="crm-ads-money" aria-label={`Spent ${cost(spentCents)}, earned ${cost(earnedCents)}`}>
-      <div className="is-spent">
-        <dt>Spent</dt>
-        <dd>
-          <span className="crm-ads-money-bar" aria-hidden="true">
-            <span style={{ width: width(spentCents) } as CSSProperties} />
-          </span>
-          <strong>{cost(spentCents)}</strong>
-        </dd>
-      </div>
-      <div className="is-earned">
-        <dt>Earned</dt>
-        <dd>
-          <span className="crm-ads-money-bar" aria-hidden="true">
-            <span style={{ width: width(earnedCents) } as CSSProperties} />
-          </span>
-          <strong>{cost(earnedCents)}</strong>
-        </dd>
-      </div>
-    </dl>
-  );
-}
-
 /** One step from seeing an ad to becoming a customer. */
 function JourneyStep({
   label,
@@ -227,14 +192,12 @@ function JourneyStep({
       ) : (
         <em className="crm-ads-step-rate is-blank" aria-hidden="true" />
       )}
-      <small>
-        {each === undefined ? "" : each == null ? "No cost yet" : `${dollars(each)} each`}
-      </small>
+      <small>{each === undefined ? "" : each == null ? "No cost yet" : `${dollars(each)} each`}</small>
     </li>
   );
 }
 
-type DayPoint = { label: string; spendCents: number; leads: number; bookings: number };
+type DayPoint = { label: string; spendCents: number; clicks: number; leads: number; bookings: number };
 
 function isoDay(ms: number) {
   return new Date(ms).toISOString().slice(0, 10);
@@ -276,6 +239,7 @@ function dailySeries(
     return {
       label: from === to ? shortDate(from) : `${shortDate(from)} – ${shortDate(to)}`,
       spendCents: 0,
+      clicks: 0,
       leads: 0,
       bookings: 0,
     };
@@ -289,6 +253,7 @@ function dailySeries(
     const index = bucketOf(insight.date);
     if (index >= 0) {
       points[index].spendCents += insight.spendCents;
+      points[index].clicks += insight.clicks;
       points[index].bookings += insight.schedules;
     }
   }
@@ -300,96 +265,148 @@ function dailySeries(
   return { points, byWeek };
 }
 
-/**
- * Two small bar charts sharing one day axis: what was spent, and the leads
- * that came of it. Each has its own scale, so neither is read against the
- * other's axis. Hovering a day shows both figures; the same numbers are in a
- * table for screen readers.
- */
-function DailyChart({ points, byWeek, result }: { points: DayPoint[]; byWeek: boolean; result: "Leads" | "Bookings" }) {
-  const resultOf = (day: DayPoint) => (result === "Bookings" ? day.bookings : day.leads);
-  const [active, setActive] = useState<number | null>(null);
-  const peakSpend = Math.max(0, ...points.map((point) => point.spendCents));
-  const peakLeads = Math.max(0, ...points.map(resultOf));
-  const height = (value: number, peak: number) =>
-    `${value > 0 && peak > 0 ? Math.max((value / peak) * 100, 3) : 0}%`;
-  const unit = byWeek ? "week" : "day";
-  const point = active == null ? null : points[active];
+type Metric = "spendCents" | "clicks" | "leads" | "bookings";
 
+function DailyChart({
+  points,
+  byWeek,
+  byMeta,
+  totals,
+  bookings,
+  known,
+}: {
+  points: DayPoint[];
+  byWeek: boolean;
+  byMeta: boolean;
+  totals: ReturnType<typeof buildAdsReport>["totals"];
+  bookings: number;
+  known: boolean;
+}) {
+  const [metric, setMetric] = useState<Metric>("spendCents");
+  const [active, setActive] = useState<number | null>(null);
+  const result = byMeta ? "bookings" : "leads";
+  const columns: { key: Metric; label: string; value: number }[] = [
+    { key: "spendCents", label: "Meta spend", value: totals.spendCents },
+    { key: "clicks", label: "Clicks", value: totals.clicks },
+    { key: result, label: byMeta ? "Verified bookings" : "Leads", value: byMeta ? bookings : totals.leads },
+  ];
+  const selected = columns.find((c) => c.key === metric) ?? columns[0];
+  const peak = Math.max(0, ...points.map((p) => p[selected.key]));
+  const current = active == null ? null : points[active];
+  const format = (key: Metric, value: number) => (key === "spendCents" ? dollars(value) : count(value));
+  const axis = Array.from(new Set([0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(t * (points.length - 1)))));
   return (
-    <div className="crm-ads-daily">
-      <div className="crm-ads-daily-label">
-        <span>Spend</span>
-        <small>Top {unit} {dollars(peakSpend)}</small>
-      </div>
-      <div className="crm-ads-daily-bars is-spend" aria-hidden="true">
-        {points.map((day, index) => (
-          <span key={index} className={active === index ? "is-active" : undefined}>
-            <i style={{ height: height(day.spendCents, peakSpend) } as CSSProperties} />
-          </span>
+    <div className={layout.analytics}>
+      <div className={layout.metrics} role="group" aria-label="Chart metric">
+        {columns.map((c) => (
+          <button key={c.key} aria-pressed={selected.key === c.key} onClick={() => setMetric(c.key)}>
+            <span>{c.label}</span>
+            <strong>{known ? format(c.key, c.value) : "—"}</strong>
+          </button>
         ))}
       </div>
-      <div className="crm-ads-daily-label">
-        <span>{result}</span>
-        <small>Top {unit} {count(peakLeads)}</small>
-      </div>
-      <div className="crm-ads-daily-bars is-leads" aria-hidden="true">
-        {points.map((day, index) => (
-          <span key={index} className={active === index ? "is-active" : undefined}>
-            <i style={{ height: height(resultOf(day), peakLeads) } as CSSProperties} />
-          </span>
-        ))}
-      </div>
-      <div
-        className="crm-ads-daily-hits"
-        aria-hidden="true"
-        onMouseLeave={() => setActive(null)}
-      >
-        {points.map((_, index) => (
-          <span
-            key={index}
-            onMouseEnter={() => setActive(index)}
-            onClick={() => setActive(index)}
-          />
-        ))}
-      </div>
-      <div className="crm-ads-daily-axis" aria-hidden="true">
-        <span>{points[0]?.label}</span>
-        <span>{points.at(-1)?.label}</span>
-      </div>
-      {point && active != null ? (
-        <output
-          className="crm-ads-daily-tip"
-          style={{ left: `clamp(80px, ${((active + 0.5) / points.length) * 100}%, calc(100% - 80px))` } as CSSProperties}
-        >
-          <time>{point.label}</time>
-          <span>
-            Spent <strong>{dollars(point.spendCents)}</strong>
-          </span>
-          <span>
-            {result} <strong>{count(resultOf(point))}</strong>
-          </span>
-        </output>
-      ) : null}
-      <table className="sr-only">
-        <caption>Ad spend and {result.toLowerCase()} by {unit}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{byWeek ? "Week" : "Day"}</th>
-            <th scope="col">Spend</th>
-            <th scope="col">{result}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {points.map((day, index) => (
-            <tr key={index}>
-              <td>{day.label}</td>
-              <td>{dollars(day.spendCents)}</td>
-              <td>{count(day.leads)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {known && points.length > 0 ? (
+        <div className={layout.chart}>
+          <div className={layout.scale}>
+            <span>{format(selected.key, peak)}</span>
+            <span>0</span>
+          </div>
+          <div
+            className={layout.plot}
+            role="slider"
+            tabIndex={0}
+            aria-label={selected.label + " by " + (byWeek ? "week" : "day")}
+            aria-valuemin={0}
+            aria-valuemax={points.length - 1}
+            aria-valuenow={current ? active! : points.length - 1}
+            aria-valuetext={
+              (current ?? points[points.length - 1]).label +
+              " · " +
+              format(selected.key, (current ?? points[points.length - 1])[selected.key])
+            }
+            onFocus={() => setActive(points.length - 1)}
+            onBlur={() => setActive(null)}
+            onPointerLeave={() => setActive(null)}
+            onKeyDown={(e) => {
+              const i = active ?? points.length - 1;
+              const next = (
+                {
+                  ArrowLeft: i - 1,
+                  ArrowDown: i - 1,
+                  ArrowRight: i + 1,
+                  ArrowUp: i + 1,
+                  Home: 0,
+                  End: points.length - 1,
+                } as Record<string, number>
+              )[e.key];
+              if (next != null) {
+                e.preventDefault();
+                setActive(Math.min(points.length - 1, Math.max(0, next)));
+              }
+            }}
+          >
+            {points.map((p, i) => (
+              <span
+                key={i}
+                data-active={active === i}
+                onPointerEnter={() => setActive(i)}
+                onClick={() => setActive(i)}
+              >
+                <i
+                  style={{
+                    height: p[selected.key] && peak ? Math.max(2, (p[selected.key] / peak) * 100) + "%" : "0",
+                  }}
+                />
+              </span>
+            ))}
+            {current && active != null && (
+              <output
+                className={layout.tip}
+                style={{ left: "clamp(85px," + ((active + 0.5) / points.length) * 100 + "%,100% - 85px)" }}
+              >
+                <b>{current.label}</b>
+                {columns.map((c) => (
+                  <span key={c.key}>
+                    {c.label} <strong>{format(c.key, current[c.key])}</strong>
+                  </span>
+                ))}
+              </output>
+            )}
+            {!peak && <small>No {selected.label.toLowerCase()} in this period</small>}
+          </div>
+          <div className={layout.axis}>
+            {axis.map((i) => (
+              <span key={i}>{points[i].label.split(" – ")[0]}</span>
+            ))}
+          </div>
+          <table className="sr-only">
+            <caption>Meta performance by {byWeek ? "week" : "day"}</caption>
+            <thead>
+              <tr>
+                <th>Date</th>
+                {columns.map((c) => (
+                  <th key={c.key}>{c.label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {points.map((p, i) => (
+                <tr key={i}>
+                  <th>{p.label}</th>
+                  {columns.map((c) => (
+                    <td key={c.key}>{format(c.key, p[c.key])}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className={layout.blank}>
+          <ChartColumn />
+          No Meta ad data yet
+        </div>
+      )}
     </div>
   );
 }
@@ -403,11 +420,8 @@ function leadTone(status: string) {
 
 /** Won first, then still open, then closed; newest first within each. */
 function orderLeads(leads: CrmLead[]) {
-  const rank = (lead: CrmLead) =>
-    lead.status === "WON" ? 0 : CLOSED_STATUSES.includes(lead.status) ? 2 : 1;
-  return [...leads].sort(
-    (a, b) => rank(a) - rank(b) || timestamp(b.createdAt) - timestamp(a.createdAt),
-  );
+  const rank = (lead: CrmLead) => (lead.status === "WON" ? 0 : CLOSED_STATUSES.includes(lead.status) ? 2 : 1);
+  return [...leads].sort((a, b) => rank(a) - rank(b) || timestamp(b.createdAt) - timestamp(a.createdAt));
 }
 
 /** A list of leads, each a row that opens the lead: name, then status. */
@@ -451,7 +465,7 @@ function CampaignDrawer({
   onOpenLead: (lead: CrmLead) => void;
   onClose: () => void;
 }) {
-  const booked = metaResults?.get(campaign.campaignId);
+  const booked = metaResults ? (metaResults.get(campaign.campaignId) ?? NO_RESULTS) : null;
   const earnedCents = booked ? booked.revenueCents : campaign.revenueCents;
   const earnedRoas = booked ? returnOf(earnedCents, campaign.spendCents) : campaign.roas;
   // Escape closes, as every other panel in the CRM does.
@@ -508,12 +522,7 @@ function CampaignDrawer({
             <p>CAMPAIGN</p>
             <h3>{campaign.campaignName}</h3>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close campaign"
-            title="Close campaign"
-          >
+          <button type="button" onClick={onClose} aria-label="Close campaign" title="Close campaign">
             <X aria-hidden="true" />
           </button>
         </header>
@@ -527,8 +536,8 @@ function CampaignDrawer({
                 <dd>{dollars(campaign.spendCents)}</dd>
               </div>
               <div>
-                <dt>Earned</dt>
-                <dd>{dollars(earnedCents)}</dd>
+                <dt>{booked ? "Booked value" : "Won value"}</dt>
+                <dd>{cost(booked ? bookingValue(booked) : earnedCents)}</dd>
               </div>
               <div>
                 <dt>Back per $1</dt>
@@ -547,25 +556,22 @@ function CampaignDrawer({
               <ol className="crm-ads-ad-list">
                 {ads.map((ad) => {
                   const adLeads = leadsByAd.get(ad.adId) ?? [];
-                  const adBooked = metaResults ? metaResults.get(ad.adId) ?? NO_RESULTS : null;
+                  const adBooked = metaResults ? (metaResults.get(ad.adId) ?? NO_RESULTS) : null;
                   return (
                     <li key={ad.adId} className="crm-ads-ad">
                       <div className="crm-ads-ad-head">
                         <strong>{ad.adName}</strong>
-                        {ad.adId === bestAdId ? (
-                          <em className="crm-ads-best">Cheapest leads</em>
-                        ) : null}
+                        {ad.adId === bestAdId ? <em className="crm-ads-best">Cheapest leads</em> : null}
                       </div>
                       <p className="crm-ads-ad-line">
                         {adBooked ? (
                           <>
                             {dollars(ad.spendCents)} spent, {plural(adBooked.bookings, "verified booking")},{" "}
-                            {dollars(adBooked.revenueCents)} booked
+                            {cost(bookingValue(adBooked))} booked
                           </>
                         ) : (
                           <>
-                            {dollars(ad.spendCents)} spent · {plural(ad.leads, "lead")} ·{" "}
-                            {count(ad.won)} won
+                            {dollars(ad.spendCents)} spent · {plural(ad.leads, "lead")} · {count(ad.won)} won
                           </>
                         )}
                       </p>
@@ -601,6 +607,8 @@ function CampaignDrawer({
 type MetaResults = { bookings: number; revenueCents: number };
 const NO_RESULTS: MetaResults = { bookings: 0, revenueCents: 0 };
 
+const bookingValue = (result: MetaResults) =>
+  result.bookings && !result.revenueCents ? null : result.revenueCents;
 const returnOf = (revenueCents: number, spendCents: number) =>
   revenueCents > 0 && spendCents > 0 ? revenueCents / spendCents : null;
 
@@ -641,13 +649,12 @@ export function AdsView({
   mutate?: (payload: Record<string, unknown>, success: string) => Promise<unknown>;
   onOpenWebsites?: () => void;
 }) {
-  const [openCampaignId, setOpenCampaignId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{ clientId: string; campaignId: string } | null>(null);
+  const openCampaignId = selection?.clientId === selectedClientId ? selection.campaignId : null;
   const [backfillDismissed, setBackfillDismissed] = useState(false);
 
   const connected = providerConnections.some(
-    (connection) =>
-      connection.provider === "meta_ads" &&
-      (connection.isActive || connection.isLinked),
+    (connection) => connection.provider === "meta_ads" && (connection.isActive || connection.isLinked),
   );
 
   // Read the clock once on mount: it is impure, and a boundary that drifted
@@ -678,12 +685,8 @@ export function AdsView({
     [metaAdInsights, leads, connected, rangeStart],
   );
 
-  const backfill = metaAdsBackfills.find(
-    (run) => selectedClientId === "all" || run.clientId === selectedClientId,
-  );
-  const currency = providerConnections.find(
-    (connection) => connection.provider === "meta_ads",
-  )?.currency;
+  const backfill = metaAdsBackfills.find((run) => selectedClientId === "all" || run.clientId === selectedClientId);
+  const currency = providerConnections.find((connection) => connection.provider === "meta_ads")?.currency;
   const leadsByCampaign = useMemo(() => {
     const grouped = new Map<string, CrmLead[]>();
     for (const lead of leads) {
@@ -700,26 +703,18 @@ export function AdsView({
   const bestCampaignId = useMemo(() => {
     const ranked = report.campaigns.filter((c) => c.roas != null);
     if (ranked.length < 2) return null;
-    return ranked.reduce((best, c) => ((c.roas ?? 0) > (best.roas ?? 0) ? c : best))
-      .campaignId;
+    return ranked.reduce((best, c) => ((c.roas ?? 0) > (best.roas ?? 0) ? c : best)).campaignId;
   }, [report.campaigns]);
 
   // Day by day, counting only leads the report credits to a campaign, so the
   // chart's leads add up to the Leads tile.
   const daily = useMemo(() => {
     const campaignIds = new Set(report.campaigns.map((c) => c.campaignId));
-    const adLeads = leads.filter(
-      (lead) => lead.metaCampaignId && campaignIds.has(lead.metaCampaignId),
-    );
-    const series = dailySeries(metaAdInsights, adLeads, rangeStart, report.earliestSpendDate, openedAt);
-    // No lead carries a campaign: chart the bookings Meta verified instead.
-    const bookings = adLeads.length ? 0 : metaAdInsights.reduce((sum, row) => sum + row.schedules, 0);
-    return { ...series, result: bookings ? ("Bookings" as const) : ("Leads" as const) };
+    const adLeads = leads.filter((lead) => lead.metaCampaignId && campaignIds.has(lead.metaCampaignId));
+    return dailySeries(metaAdInsights, adLeads, rangeStart, report.earliestSpendDate, openedAt);
   }, [leads, metaAdInsights, rangeStart, report.campaigns, report.earliestSpendDate, openedAt]);
 
-  const openCampaign = openCampaignId
-    ? report.campaigns.find((c) => c.campaignId === openCampaignId)
-    : undefined;
+  const openCampaign = openCampaignId ? report.campaigns.find((c) => c.campaignId === openCampaignId) : undefined;
 
   const rangeLabel = RANGE_LABELS[range] ?? `Last ${range} days`;
   const totals = report.totals;
@@ -811,9 +806,7 @@ export function AdsView({
   const budgetCents = clients.reduce((sum, client) => sum + client.monthlyAdBudgetCents, 0);
   const budgetComparable = budgetCents > 0 && range === "30";
   const budgetUsedPercent =
-    budgetComparable && totals.spendCents
-      ? Math.round((totals.spendCents / budgetCents) * 100)
-      : 0;
+    budgetComparable && totals.spendCents ? Math.round((totals.spendCents / budgetCents) * 100) : 0;
   const budgetText = !budgetCents
     ? "No monthly budget set"
     : budgetComparable && metaAdInsights.length
@@ -849,24 +842,10 @@ export function AdsView({
     color: SOURCE_COLORS[index % SOURCE_COLORS.length],
   }));
 
-  const heading = (
-    <section className="crm-page-heading">
-      <div>
-        <p>MARKETING</p>
-        <h2>Ads</h2>
-        <span>
-          Your revenue, what your ads cost, and what they brought in.
-          {currency && currency !== "USD" ? ` Amounts in ${currency}.` : ""}
-        </span>
-      </div>
-      <span className="crm-ads-range">{rangeLabel}</span>
-    </section>
-  );
-
   // Businesses that take appointments get the booking results, whether or
   // not a Meta ad account is connected.
-  const takesBookings = appointments.length > 0 || websiteDays.length > 0;
-  const bookingResults = takesBookings && mutate ? (
+  const takesBookings = appointments.length > 0 || websiteDays.length > 0 || paid.byMeta;
+  const bookingResults = takesBookings ? (
     <BookingResults
       funnel={funnel}
       appointments={appointments}
@@ -875,146 +854,303 @@ export function AdsView({
       rangeLabel={panelRangeLabel}
       metaAdsConnected={connected}
       hasSquareBookings={appointments.some((appointment) => appointment.source === "square")}
-      selectedClientId={selectedClientId}
-      canManage={canManage}
-      mutate={mutate}
       onOpenConnections={onOpenConnections}
       onOpenWebsites={onOpenWebsites ?? onOpenConnections}
     />
   ) : null;
 
-  // The whole tab is always open, with or without a connection.
+  const [view, setView] = useState("Campaigns");
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("All campaigns");
+  const [sort, setSort] = useState("Spend");
+  const [spending, setSpending] = useState<string | null>(null);
+  const rows = report.campaigns.map((campaign) => {
+    const booked = paid.byMeta ? (metaResults.get(campaign.campaignId) ?? NO_RESULTS) : null;
+    const value = booked ? bookingValue(booked) : campaign.revenueCents;
+    const results = booked ? booked.bookings : campaign.leads;
+    const roas = booked ? returnOf(booked.revenueCents, campaign.spendCents) : campaign.roas;
+    const perResult = booked
+      ? results
+        ? Math.round(campaign.spendCents / results)
+        : null
+      : campaign.costPerLeadCents;
+    return { campaign, results, roas, perResult, value };
+  });
+  const terms = search.trim().toLowerCase().split(/\s+/);
+  const visible = rows
+    .filter(({ campaign, results, roas }) => {
+      if (filter === "No results" && results) return false;
+      if (filter === "Below 1x" && (roas == null || roas >= 1)) return false;
+      if (filter === "1x or higher" && (roas == null || roas < 1)) return false;
+      if (!search.trim()) return true;
+      const names = [
+        campaign.campaignName,
+        campaign.campaignId,
+        ...campaign.adsets.flatMap((set) => set.ads.map((ad) => ad.adName)),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return terms.every((term) => names.includes(term));
+    })
+    .sort((a, b) => {
+      switch (sort) {
+        case "Return":
+          return (b.roas ?? -1) - (a.roas ?? -1);
+        case "Results":
+          return b.results - a.results;
+        case "Cost per result":
+          return (a.perResult ?? Infinity) - (b.perResult ?? Infinity);
+        case "Name":
+          return a.campaign.campaignName.localeCompare(b.campaign.campaignName);
+        default:
+          return b.campaign.spendCents - a.campaign.spendCents;
+      }
+    });
+  const addSpend = canManage && mutate && selectedClientId !== "all";
+  const resultCost = paid.byMeta ? (verified?.costPerBookingCents ?? null) : totals.costPerLeadCents;
+  const attributed = paid.byMeta ? (verified?.revenueCents ?? null) : hasMetaData ? totals.revenueCents : null;
   return (
-    <div className="crm-view crm-dashboard-view crm-ads-view">
-      {heading}
-
-      {/* Status notes sit as slim bars above the report, not blocks in it. */}
-      {report.disconnected && hasMetaData ? (
-        <div className="crm-ads-toast is-warning" role="status">
-          <PlugZap aria-hidden="true" />
-          <p>
-            <strong>Meta Ads is not connected right now.</strong>{" "}
-            <span>Figures stop at the last sync.</span>
-          </p>
-          <button className="crm-button-secondary" onClick={onOpenConnections}>
-            Go to Connections
+    <div className={`crm-view crm-dashboard-view crm-ads-view ${layout.root}`}>
+      <div className={layout.top}>
+        <h2>
+          Meta Ads{" "}
+          <small>
+            {rangeLabel}
+            {currency && currency !== "USD" ? " · " + currency : ""}
+          </small>
+        </h2>
+        <div className={layout.controls}>
+          <button onClick={onOpenConnections}>
+            <Settings2 />
+            {connected ? "Settings" : "Connect Meta"}
           </button>
+          {addSpend && (
+            <button className={layout.primary} onClick={() => setSpending(selectedClientId)}>
+              <Plus />
+              Add spend
+            </button>
+          )}
         </div>
-      ) : null}
-
-      {report.setupState === "missing_url_parameters" && !paid.byMeta ? (
-        <section className="crm-ads-notice is-warning">
-          <TriangleAlert aria-hidden="true" />
-          <div>
-            <strong>Spend is arriving, but no lead can be traced to it.</strong>
-            <p>
-              {count(report.unattributedLeads)} lead
-              {report.unattributedLeads === 1 ? "" : "s"} came in with no campaign
-              attached. Meta offers no way to look up which campaign produced a
-              click, so the ad has to carry the label itself. Paste this into{" "}
-              <em>URL parameters</em> in Ads Manager — leads only carry it from
-              the moment it is live.
-            </p>
-            <SnippetBox />
-          </div>
-        </section>
-      ) : null}
-
+      </div>
+      {report.disconnected && hasMetaData && (
+        <div className={layout.alert} role="status">
+          <PlugZap />
+          Meta Ads is not connected right now. Figures stop at the last sync.
+          <button onClick={onOpenConnections}>Reconnect</button>
+        </div>
+      )}
+      {report.setupState === "missing_url_parameters" && !paid.byMeta && (
+        <details className={layout.warning}>
+          <summary>
+            {plural(report.unattributedLeads, "lead")} without campaign tracking <span>Tracking setup</span>
+          </summary>
+          <p>Paste these URL parameters into Ads Manager to trace future leads to their campaigns.</p>
+          <SnippetBox />
+        </details>
+      )}
       {!hasMetaData && connected && backfill?.status === "running" ? (
-        <div className="crm-ads-toast" role="status">
-          <CalendarDays aria-hidden="true" />
-          <p>
-            <strong>Backfilling history.</strong>{" "}
-            <span>
-              {backfill.daysDone} of {backfill.daysTotal} days done. Numbers appear as it goes.
-            </span>
-          </p>
+        <div className={layout.alert} role="status">
+          <CalendarDays />
+          Backfilling history. {backfill.daysDone} of {backfill.daysTotal} days synced.
         </div>
       ) : report.backfillAvailable && !backfillDismissed ? (
-        <div className="crm-ads-toast" role="status">
-          <CalendarDays aria-hidden="true" />
-          <p>
-            <strong>Older spend is missing.</strong>{" "}
-            <span>
-              {report.earliestSpendDate
-                ? `Spend history starts ${shortDate(report.earliestSpendDate)}, so earlier days aren't counted yet.`
-                : "No spend has synced for this range yet."}
-            </span>
-          </p>
-          <button className="crm-button-secondary" onClick={onOpenConnections}>
-            Backfill history
-          </button>
-          <button
-            type="button"
-            className="crm-ads-toast-close"
-            aria-label="Dismiss"
-            title="Dismiss"
-            onClick={() => setBackfillDismissed(true)}
-          >
-            <X aria-hidden="true" />
+        <div className={layout.alert} role="status">
+          <CalendarDays />
+          Older spend is missing.{" "}
+          {report.earliestSpendDate ? "History starts " + shortDate(report.earliestSpendDate) + "." : ""}
+          <button onClick={onOpenConnections}>Backfill history</button>
+          <button aria-label="Dismiss" onClick={() => setBackfillDismissed(true)}>
+            <X />
           </button>
         </div>
       ) : null}
-
-      <div className={`${frame.page} ${layout.page}`}>
-        <PageSection title="Money" description="What came in, and what your ads cost.">
-          <div className={frame.split}>
-            <RevenueOverview data={money} rangeLabel={panelRangeLabel} spendNote={spendNote} />
-            <section className={`crm-panel crm-ads-score ${layout.score}`} aria-label="Return on ad spend">
-              <header>
-                <div className="crm-dashboard-widget-heading">
-                  <CircleDollarSign aria-hidden="true" />
-                  <h3>Return on ads</h3>
-                </div>
-              </header>
-              <div className="crm-ads-score-answer">
-                <span>Every $1 you spent on ads brought back</span>
-                <strong>{backPerDollar(paid.roas)}</strong>
-                <Verdict roas={paid.roas} />
-                <p className="crm-ads-score-story">
-                  {paid.byMeta ? (
-                    <>
-                      {dollars(paid.spendCents)} spent <ArrowRight aria-hidden="true" />{" "}
-                      {plural(paid.bookings, "verified booking")} <ArrowRight aria-hidden="true" />{" "}
-                      {dollars(paid.revenueCents)} booked
-                    </>
-                  ) : hasMetaData ? (
-                    <>
-                      {dollars(totals.spendCents)} spent <ArrowRight aria-hidden="true" />{" "}
-                      {plural(totals.leads, "lead")} <ArrowRight aria-hidden="true" />{" "}
-                      {plural(totals.won, "job")} won <ArrowRight aria-hidden="true" />{" "}
-                      {dollars(totals.revenueCents)} earned
-                    </>
-                  ) : (
-                    "No Meta ad data yet"
-                  )}
-                </p>
-              </div>
-              <div className="crm-ads-score-money">
-                <MoneyBars
-                  spentCents={hasMetaData ? totals.spendCents : null}
-                  earnedCents={hasMetaData ? paid.revenueCents : null}
-                />
-                <p className="crm-ads-score-budget">
-                  <span>{budgetText}</span>
-                  <span>{ratio(paid.roas)} return on ad spend</span>
-                </p>
-                {budgetComparable ? (
-                  <span className={`crm-ads-budget${budgetUsedPercent > 100 ? " is-over" : ""}`} aria-hidden="true">
-                    <span style={{ width: `${Math.min(100, budgetUsedPercent)}%` } as CSSProperties} />
-                  </span>
-                ) : null}
-              </div>
-            </section>
+      <section className={layout.overview} aria-label="Meta performance">
+        <DailyChart
+          key={range}
+          points={daily.points}
+          byWeek={daily.byWeek}
+          byMeta={paid.byMeta}
+          totals={totals}
+          bookings={paid.bookings}
+          known={hasMetaData}
+        />
+        <aside className={layout.summary}>
+          <div>
+            <span>Return on ad spend</span>
+            <strong className={paid.roas != null && paid.roas < 1 ? layout.low : undefined}>
+              {ratio(paid.roas)}
+            </strong>
+            <small>
+              {paid.byMeta
+                ? attributed == null
+                  ? "Booking prices unavailable"
+                  : "Meta-verified bookings"
+                : "Campaign-linked won jobs"}
+            </small>
           </div>
-        </PageSection>
-
-        <PageSection
-          title={takesBookings ? "Bookings" : "Results"}
-          description={takesBookings ? "From a website visit to a confirmed appointment." : "From seeing an ad to becoming a customer."}
-        >
-          <div className={frame.stack}>
-            {bookingResults}
+          <dl>
+            <div>
+              <dt>{paid.byMeta ? "Booked value" : "Won value"}</dt>
+              <dd>{cost(attributed)}</dd>
+            </div>
+            <div>
+              <dt>{paid.byMeta ? "Cost per booking" : "Cost per lead"}</dt>
+              <dd>{cost(resultCost)}</dd>
+            </div>
+            <div>
+              <dt>Cost per click</dt>
+              <dd>{cost(totals.cpcCents)}</dd>
+            </div>
+          </dl>
+          <div className={layout.budget}>
+            <span>{budgetText}</span>
+            {budgetComparable && hasMetaData && (
+              <span className={`crm-ads-budget${budgetUsedPercent > 100 ? " is-over" : ""}`} aria-hidden="true">
+                <span style={{ width: `${Math.min(100, budgetUsedPercent)}%` } as CSSProperties} />
+              </span>
+            )}
+          </div>
+        </aside>
+      </section>
+      <section className={layout.workspace} aria-label="Ad reporting">
+        <div className={layout.toolbar}>
+          <div className={layout.tabs}>
+            {["Campaigns", "Funnel", "Business totals"].map((tab) => (
+              <button key={tab} aria-pressed={view === tab} onClick={() => setView(tab)}>
+                {tab}
+              </button>
+            ))}
+          </div>
+          {view === "Campaigns" && rows.length > 0 && (
+            <div className={layout.controls}>
+              <label className={layout.search}>
+                <Search />
+                <input
+                  type="search"
+                  aria-label="Search campaigns and ads"
+                  placeholder="Search campaigns"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </label>
+              <select aria-label="Filter campaigns" value={filter} onChange={(e) => setFilter(e.target.value)}>
+                {["All campaigns", "No results", "Below 1x", "1x or higher"].map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+              <label className={layout.sort} title={"Sort by " + sort}>
+                <ArrowDownUp />
+                <select aria-label="Sort campaigns" value={sort} onChange={(e) => setSort(e.target.value)}>
+                  {["Spend", "Results", "Cost per result", "Return", "Name"].map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+        </div>
+        {view === "Campaigns" ? (
+          visible.length ? (
+            <table className={layout.table} aria-label="Meta campaigns">
+              <thead>
+                <tr>
+                  <th>Campaign</th>
+                  <th>Spend</th>
+                  <th>{paid.byMeta ? "Verified bookings" : "Leads"}</th>
+                  {!paid.byMeta && (
+                    <>
+                      <th>Booked jobs</th>
+                      <th>Won customers</th>
+                    </>
+                  )}
+                  <th>{paid.byMeta ? "Booked value" : "Won value"}</th>
+                  <th>Return</th>
+                  <th aria-label="Details" />
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map(({ campaign, results, roas, value, perResult }) => {
+                  const verdict = returnVerdict(roas);
+                  return (
+                    <tr
+                      key={campaign.campaignId}
+                      onClick={() => setSelection({ clientId: selectedClientId, campaignId: campaign.campaignId })}
+                    >
+                      <td>
+                        <button aria-haspopup="dialog">{campaign.campaignName}</button>
+                        <small>
+                          {count(campaign.impressions)} impressions · {count(campaign.clicks)} clicks
+                          {campaign.ctr != null ? " · " + percent(campaign.ctr) + " CTR" : ""}
+                        </small>
+                      </td>
+                      <td data-label="Spend">{dollars(campaign.spendCents)}</td>
+                      <td data-label={paid.byMeta ? "Verified bookings" : "Leads"}>
+                        {count(results)}
+                        <small>{perResult == null ? "—" : cost(perResult) + " each"}</small>
+                      </td>
+                      {!paid.byMeta && (
+                        <>
+                          <td data-label="Booked jobs">
+                            {count(campaign.booked)}
+                            <small>
+                              {campaign.costPerBookedCents == null
+                                ? "—"
+                                : cost(campaign.costPerBookedCents) + " each"}
+                            </small>
+                          </td>
+                          <td data-label="Won customers">
+                            {count(campaign.won)}
+                            <small>
+                              {campaign.costPerWonCents == null ? "—" : cost(campaign.costPerWonCents) + " each"}
+                            </small>
+                          </td>
+                        </>
+                      )}
+                      <td data-label={paid.byMeta ? "Booked value" : "Won value"}>{cost(value)}</td>
+                      <td
+                        data-label="Return"
+                        title={verdict.label}
+                        className={verdict.tone === "red" ? layout.low : undefined}
+                      >
+                        <b>{ratio(roas)}</b>
+                        <span className="sr-only">, {verdict.label}</span>
+                        {campaign.campaignId === bestCampaignId && <small>Best return</small>}
+                      </td>
+                      <td aria-hidden="true">
+                        <ChevronRight />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : (
+            <div className={layout.empty}>
+              <Megaphone />
+              <b>{rows.length ? "No matches" : hasMetaData ? "No campaigns in this range" : "No campaigns yet"}</b>
+              <span>
+                {rows.length
+                  ? "Try another campaign name or filter."
+                  : connected
+                    ? "Try a wider date range or check your sync."
+                    : "Connect Meta to see spend and results by campaign."}
+              </span>
+              {rows.length ? (
+                <button
+                  onClick={() => {
+                    setFilter("All campaigns");
+                    setSearch("");
+                  }}
+                >
+                  Clear filters
+                </button>
+              ) : (
+                <button onClick={onOpenConnections}>{connected ? "Check sync" : "Connect Meta"}</button>
+              )}
+            </div>
+          )
+        ) : view === "Funnel" ? (
+          <div className={layout.funnel}>
             <section className="crm-panel crm-ads-journey">
               <header>
                 <div className="crm-dashboard-widget-heading">
@@ -1027,257 +1163,166 @@ export function AdsView({
                 // there. Meta counts the bookings; the rest is ad clicks and visits.
                 <ol>
                   <JourneyStep label="saw your ads" value={totals.impressions} />
-                  <JourneyStep label="clicked" value={totals.clicks} rate={percent(totals.ctr)} each={totals.cpcCents} />
-                  <JourneyStep label="opened your website" value={funnel.metaLandingPageViews} rate={share(funnel.metaLandingPageViews, totals.clicks)} each={eachOf(funnel.metaLandingPageViews)} />
-                  <JourneyStep label="started booking" value={metaAttempts} rate={share(metaAttempts ?? 0, funnel.metaLandingPageViews)} each={eachOf(metaAttempts ?? 0)} />
-                  <JourneyStep label="booked" value={paid.bookings} rate={share(paid.bookings, metaAttempts ?? 0)} each={eachOf(paid.bookings)} />
+                  <JourneyStep
+                    label="clicked"
+                    value={totals.clicks}
+                    rate={percent(totals.ctr)}
+                    each={totals.cpcCents}
+                  />
+                  <JourneyStep
+                    label="opened your website"
+                    value={funnel.metaLandingPageViews}
+                    rate={share(funnel.metaLandingPageViews, totals.clicks)}
+                    each={eachOf(funnel.metaLandingPageViews)}
+                  />
+                  <JourneyStep
+                    label="started booking"
+                    value={metaAttempts}
+                    rate={share(metaAttempts ?? 0, funnel.metaLandingPageViews)}
+                    each={eachOf(metaAttempts ?? 0)}
+                  />
+                  <JourneyStep
+                    label="booked"
+                    value={paid.bookings}
+                    rate={share(paid.bookings, metaAttempts ?? 0)}
+                    each={eachOf(paid.bookings)}
+                  />
                 </ol>
               ) : (
-              <ol>
-                <JourneyStep label="saw your ads" value={hasMetaData ? totals.impressions : null} />
-                <JourneyStep label="clicked" value={hasMetaData ? totals.clicks : null} rate={percent(totals.ctr)} each={totals.cpcCents} />
-                <JourneyStep label="became leads" value={hasMetaData ? totals.leads : null} rate={share(totals.leads, totals.clicks)} each={totals.costPerLeadCents} />
-                <JourneyStep label="booked a job" value={hasMetaData ? totals.booked : null} rate={share(totals.booked, totals.leads)} each={totals.costPerBookedCents} />
-                <JourneyStep label="became customers" value={hasMetaData ? totals.won : null} rate={share(totals.won, totals.booked)} each={totals.costPerWonCents} />
-              </ol>
+                <ol>
+                  <JourneyStep label="saw your ads" value={hasMetaData ? totals.impressions : null} />
+                  <JourneyStep
+                    label="clicked"
+                    value={hasMetaData ? totals.clicks : null}
+                    rate={percent(totals.ctr)}
+                    each={totals.cpcCents}
+                  />
+                  <JourneyStep
+                    label="became leads"
+                    value={hasMetaData ? totals.leads : null}
+                    rate={share(totals.leads, totals.clicks)}
+                    each={totals.costPerLeadCents}
+                  />
+                  <JourneyStep
+                    label="booked a job"
+                    value={hasMetaData ? totals.booked : null}
+                    rate={share(totals.booked, totals.leads)}
+                    each={totals.costPerBookedCents}
+                  />
+                  <JourneyStep
+                    label="became customers"
+                    value={hasMetaData ? totals.won : null}
+                    rate={share(totals.won, totals.booked)}
+                    each={totals.costPerWonCents}
+                  />
+                </ol>
               )}
               {!paid.byMeta && report.unattributedLeads ? (
                 <p className="crm-ads-footnote">
-                  {plural(report.unattributedLeads, "other lead")} came from somewhere other than a Meta ad, so{" "}
-                  {report.unattributedLeads === 1 ? "it is" : "they are"} not counted here.
+                  {plural(report.unattributedLeads, "other lead")}{" "}
+                  {report.unattributedLeads === 1 ? "has" : "have"} no matching Meta campaign.
                 </p>
               ) : null}
             </section>
-          </div>
-        </PageSection>
 
-        <PageSection title="Your ads" description="Which ones are working, and when.">
-          <div className={frame.stack}>
-            <section className={`crm-panel crm-ads-campaigns ${layout.campaigns}`} aria-labelledby="crm-ads-campaigns-title">
+            {bookingResults}
+          </div>
+        ) : (
+          <div className={layout.business}>
+            <RevenueOverview data={money} rangeLabel={panelRangeLabel} spendNote={spendNote} />
+            <section className="crm-panel crm-ads-glance">
               <header>
                 <div className="crm-dashboard-widget-heading">
-                  <Megaphone aria-hidden="true" />
-                  <h3 id="crm-ads-campaigns-title">Campaigns</h3>
+                  <Layers aria-hidden="true" />
+                  <h3>Acquisition sources</h3>
                 </div>
-                <small>
-                  {clients.length > 1 && selectedClientId === "all"
-                    ? "Every sub-account together. Pick one in the header to see its campaigns alone."
-                    : !report.campaigns.length
-                      ? ""
-                      : paid.byMeta
-                        ? "Select a campaign to see its ads"
-                        : "Select a campaign to see its ads and leads"}
-                </small>
               </header>
-              {report.campaigns.length === 0 ? (
-                <EmptyState
-                  title={hasMetaData ? "No campaigns in this range" : "No campaigns yet"}
-                  description={
-                    hasMetaData
-                      ? "Widen the date range, or backfill history if the account was connected recently."
-                      : "Each Meta campaign gets a row here with its spend, leads, bookings and return."
-                  }
-                />
-              ) : paid.byMeta ? (
-                <table className="crm-ads-table">
-                  <thead>
-                    <tr>
-                      <th>Campaign</th>
-                      <th>Spend</th>
-                      <th>Verified bookings</th>
-                      <th>Cost per booking</th>
-                      <th>Booked revenue</th>
-                      <th>Return</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {report.campaigns.map((campaign) => {
-                      const booked = metaResults.get(campaign.campaignId) ?? NO_RESULTS;
-                      const roas = returnOf(booked.revenueCents, campaign.spendCents);
-                      const verdict = returnVerdict(roas);
-                      return (
-                        <tr key={campaign.campaignId}>
-                          <td className="crm-ads-table-name">
-                            <button
-                              type="button"
-                              className="crm-ads-disclosure"
-                              onClick={() => setOpenCampaignId(campaign.campaignId)}
-                            >
-                              {campaign.campaignName}
-                            </button>
-                            <small>
-                              {count(campaign.impressions)} saw it, {count(campaign.clicks)} clicked
-                            </small>
-                          </td>
-                          <td data-label="Spend">{dollars(campaign.spendCents)}</td>
-                          <td data-label="Verified bookings">{count(booked.bookings)}</td>
-                          <td data-label="Cost per booking">
-                            {cost(booked.bookings ? Math.round(campaign.spendCents / booked.bookings) : null)}
-                          </td>
-                          <td data-label="Booked revenue">{dollars(booked.revenueCents)}</td>
-                          <td data-label="Return">
-                            <span className={`crm-ads-return is-${verdict.tone}`} title={verdict.label}>
-                              {ratio(roas)}
-                              <span className="sr-only">, {verdict.label}</span>
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              ) : (
-                <table className="crm-ads-table">
-                  <thead>
-                    <tr>
-                      <th>Campaign</th>
-                      <th>Spend</th>
-                      <th>Leads</th>
-                      <th>Cost per lead</th>
-                      <th>Booked jobs</th>
-                      <th>Won customers</th>
-                      <th>Revenue</th>
-                      <th>Return</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {report.campaigns.map((campaign) => {
-                      const verdict = returnVerdict(campaign.roas);
-                      const spendShare =
-                        totals.spendCents > 0 ? campaign.spendCents / totals.spendCents : 0;
-                      return (
-                        <tr key={campaign.campaignId}>
-                          <td className="crm-ads-table-name">
-                            <button
-                              type="button"
-                              className="crm-ads-disclosure"
-                              onClick={() => setOpenCampaignId(campaign.campaignId)}
-                            >
-                              {campaign.campaignName}
-                            </button>
-                            {campaign.campaignId === bestCampaignId ? (
-                              <em className="crm-ads-best">Best return</em>
-                            ) : null}
-                            <small>
-                              {count(campaign.impressions)} saw it · {count(campaign.clicks)} clicked
-                              {campaign.ctr == null ? "" : ` (${percent(campaign.ctr)})`}
-                            </small>
-                          </td>
-                          <td data-label="Spend">
-                            {dollars(campaign.spendCents)}
-                            <span className="crm-ads-share" aria-hidden="true">
-                              <span style={{ width: `${Math.max(spendShare * 100, spendShare > 0 ? 2 : 0)}%` } as CSSProperties} />
-                            </span>
-                          </td>
-                          <td data-label="Leads">{count(campaign.leads)}</td>
-                          <td data-label="Cost per lead">{cost(campaign.costPerLeadCents)}</td>
-                          <td data-label="Booked jobs">
-                            {count(campaign.booked)}
-                            <small>{cost(campaign.costPerBookedCents)} each</small>
-                          </td>
-                          <td data-label="Won customers">
-                            {count(campaign.won)}
-                            <small>{cost(campaign.costPerWonCents)} each</small>
-                          </td>
-                          <td data-label="Revenue">{dollars(campaign.revenueCents)}</td>
-                          <td data-label="Return">
-                            <span className={`crm-ads-return is-${verdict.tone}`} title={verdict.label}>
-                              {ratio(campaign.roas)}
-                              <span className="sr-only">, {verdict.label}</span>
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
-            </section>
-            <div className={frame.split}>
-              <section className={`crm-panel crm-ads-trend ${layout.trend}`}>
-                <header>
-                  <div className="crm-dashboard-widget-heading">
-                    <CalendarDays aria-hidden="true" />
-                    <h3>{daily.byWeek ? "Week by week" : "Day by day"}</h3>
-                  </div>
-                  <small>Hover a bar for that {daily.byWeek ? "week" : "day"}</small>
-                </header>
-                {daily.points.length ? (
-                  <DailyChart points={daily.points} byWeek={daily.byWeek} result={daily.result} />
-                ) : (
-                  <p className="crm-ads-quiet">No days to chart in this range.</p>
-                )}
-              </section>
-
-              <section className="crm-panel crm-ads-glance">
-                <header>
-                  <div className="crm-dashboard-widget-heading">
-                    <Layers aria-hidden="true" />
-                    <h3>Ads and everything else</h3>
-                  </div>
-                </header>
-                <div className="crm-ads-glance-body">
-                  <div className="crm-ads-glance-stat">
-                    <span>Ads&apos; share of revenue</span>
-                    <strong>{adRevenueShare == null ? "—" : `${adRevenueShare}%`}</strong>
-                    <small>
-                      {adRevenueShare == null
-                        ? allRevenueCents > 0
+              <div className="crm-ads-glance-body">
+                <div className="crm-ads-glance-stat">
+                  <span>Ads&apos; share of revenue</span>
+                  <strong>{adRevenueShare == null ? "—" : `${adRevenueShare}%`}</strong>
+                  <small>
+                    {adRevenueShare == null
+                      ? attributed == null
+                        ? "Ad value unavailable"
+                        : allRevenueCents > 0
                           ? "None traced to an ad yet"
                           : "No revenue in this range"
-                        : `${dollars(paid.revenueCents)} of ${dollars(allRevenueCents)}`}
-                    </small>
-                  </div>
-                  <div className="crm-ads-glance-stat">
-                    <span>Appointments booked</span>
-                    <strong>{count(appointmentsBooked)}</strong>
-                    <small>
-                      {appointmentsBooked
-                        ? appointmentsToday
-                          ? `${appointmentsToday} today`
-                          : "None today"
-                        : "No appointments booked"}
-                    </small>
-                  </div>
-                  <div className="crm-ads-sources">
-                    <span>
-                {totalSourceLeads === 1 ? "Where your 1 lead came from" : `Where all ${plural(totalSourceLeads, "lead")} came from`}
-              </span>
-                    {sources.length ? (
-                      <>
-                        <span className="crm-ads-sources-bar" role="img" aria-label={sources.map((s) => `${s.label} ${s.percent}%`).join(", ")}>
-                          {sources.map((source) => (
-                            <span key={source.label} style={{ width: `${(source.count / totalSourceLeads) * 100}%`, background: source.color } as CSSProperties} />
-                          ))}
-                        </span>
-                        <ul>
-                          {sources.map((source) => (
-                            <li key={source.label}>
-                              <i style={{ background: source.color }} aria-hidden="true" />
-                              <span>{source.label}</span>
-                              <strong>{source.percent}%</strong>
-                            </li>
-                          ))}
-                        </ul>
-                      </>
-                    ) : (
-                      <small>No lead source data yet</small>
-                    )}
-                  </div>
+                      : `${dollars(paid.revenueCents)} of ${dollars(allRevenueCents)}`}
+                  </small>
                 </div>
-              </section>
-            </div>
+                <div className="crm-ads-glance-stat">
+                  <span>Appointments booked</span>
+                  <strong>{count(appointmentsBooked)}</strong>
+                  <small>
+                    {appointmentsBooked
+                      ? appointmentsToday
+                        ? `${appointmentsToday} today`
+                        : "None today"
+                      : "No appointments booked"}
+                  </small>
+                </div>
+                <div className="crm-ads-sources">
+                  <span>
+                    {totalSourceLeads === 1
+                      ? "Where your 1 lead came from"
+                      : `Where all ${plural(totalSourceLeads, "lead")} came from`}
+                  </span>
+                  {sources.length ? (
+                    <>
+                      <span
+                        className="crm-ads-sources-bar"
+                        role="img"
+                        aria-label={sources.map((s) => `${s.label} ${s.percent}%`).join(", ")}
+                      >
+                        {sources.map((source) => (
+                          <span
+                            key={source.label}
+                            style={
+                              {
+                                width: `${(source.count / totalSourceLeads) * 100}%`,
+                                background: source.color,
+                              } as CSSProperties
+                            }
+                          />
+                        ))}
+                      </span>
+                      <ul>
+                        {sources.map((source) => (
+                          <li key={source.label}>
+                            <i style={{ background: source.color }} aria-hidden="true" />
+                            <span>{source.label}</span>
+                            <strong>{source.percent}%</strong>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : (
+                    <small>No lead source data yet</small>
+                  )}
+                </div>
+              </div>
+            </section>
           </div>
-        </PageSection>
-      </div>
-
+        )}
+      </section>
+      {spending === selectedClientId && addSpend && (
+        <SpendEditor
+          key={selectedClientId}
+          selectedClientId={selectedClientId}
+          spendEntries={adSpendEntries}
+          rangeStart={panelRangeStart}
+          mutate={mutate}
+          onClose={() => setSpending(null)}
+        />
+      )}
       {openCampaign ? (
         <CampaignDrawer
           campaign={openCampaign}
           metaResults={paid.byMeta ? metaResults : undefined}
           leads={leadsByCampaign.get(openCampaign.campaignId) ?? []}
           onOpenLead={onOpenLead}
-          onClose={() => setOpenCampaignId(null)}
+          onClose={() => setSelection(null)}
         />
       ) : null}
     </div>

@@ -1,11 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { CalendarCheck, Plus, Trash2 } from "lucide-react";
-import type {
-  CrmAdSpendEntry,
-  CrmAppointment,
-} from "../../db/crm";
+import { useEffect, useRef, useState } from "react";
+import { CalendarCheck, X, Trash2 } from "lucide-react";
+import type { CrmAdSpendEntry, CrmAppointment } from "../../db/crm";
 import type { BookingFunnel } from "../../lib/booking-funnel";
 import styles from "./BookingResults.module.css";
 
@@ -71,9 +68,6 @@ export function BookingResults({
   rangeLabel,
   metaAdsConnected,
   hasSquareBookings,
-  selectedClientId,
-  canManage,
-  mutate,
   onOpenConnections,
   onOpenWebsites,
 }: {
@@ -84,22 +78,9 @@ export function BookingResults({
   rangeLabel: string;
   metaAdsConnected: boolean;
   hasSquareBookings: boolean;
-  selectedClientId: string;
-  canManage: boolean;
-  mutate: (payload: Record<string, unknown>, success: string) => Promise<unknown>;
   onOpenConnections: () => void;
   onOpenWebsites: () => void;
 }) {
-  const [adding, setAdding] = useState(false);
-  const [platform, setPlatform] = useState("google");
-  const [spentOn, setSpentOn] = useState(() => {
-    // Today on the owner's own calendar, not in UTC.
-    const now = new Date();
-    return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-  });
-  const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
-
   const spendInRange = spendEntries.filter((entry) => rangeStart == null || entry.spentOn >= rangeStart);
   const { spend, visitors, attempts, confirmed, verified } = funnel;
   const deliveries = appointments.filter(
@@ -115,7 +96,7 @@ export function BookingResults({
     funnel.verifiedMissing === "meta_not_connected"
       ? "No Meta ad data yet"
       : funnel.verifiedMissing === "sharing_off"
-        ? "Send bookings to Meta's Conversions API to verify them"
+        ? "Booking sharing is off"
         : "";
 
   const tiles: Tile[] = [
@@ -144,22 +125,23 @@ export function BookingResults({
         : "Counted by the same visit counter",
     },
     {
-      label: "Total confirmed appointments",
+      label: "Confirmed appointments",
       value: whole(confirmed.total),
-      note: [
-        confirmed.online ? `${whole(confirmed.online)} booked online` : null,
-        confirmed.canceled ? `${whole(confirmed.canceled)} canceled` : null,
-        confirmed.noShows ? `${whole(confirmed.noShows)} no-show${confirmed.noShows === 1 ? "" : "s"}` : null,
-        pct(funnel.rates.attemptToConfirmed) ? `${pct(funnel.rates.attemptToConfirmed)} of attempts` : null,
-      ]
-        .filter(Boolean)
-        .join(" · ") || (hasSquareBookings ? "From Square online bookings" : "From your CRM calendar"),
+      note:
+        [
+          confirmed.online ? `${whole(confirmed.online)} booked online` : null,
+          confirmed.canceled ? `${whole(confirmed.canceled)} canceled` : null,
+          confirmed.noShows ? `${whole(confirmed.noShows)} no-show${confirmed.noShows === 1 ? "" : "s"}` : null,
+          pct(funnel.rates.attemptToConfirmed) ? `${pct(funnel.rates.attemptToConfirmed)} of attempts` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ") || (hasSquareBookings ? "From Square online bookings" : "From your CRM calendar"),
     },
     {
-      label: "Verified ad-generated bookings",
+      label: "Meta-verified bookings",
       value: verified ? whole(verified.bookings) : null,
       note: verified
-        ? `Credited to your ads by Meta (Conversions API)${sentToMeta ? ` · ${whole(sentToMeta)} bookings sent` : ""}${refusedByMeta ? ` · ${whole(refusedByMeta)} refused` : ""}`
+        ? `Matched to Meta ads${sentToMeta ? ` · ${whole(sentToMeta)} bookings sent` : ""}${refusedByMeta ? ` · ${whole(refusedByMeta)} refused` : ""}`
         : verifiedReason,
       fix: verifiedFix,
     },
@@ -173,16 +155,16 @@ export function BookingResults({
         : verifiedReason,
     },
     {
-      label: "Verified ad-generated revenue",
+      label: "Verified booking value",
       value: verified && verified.revenueCents != null ? money(verified.revenueCents) : null,
       note: verified
         ? verified.revenueCents == null
-          ? "Meta got no service prices. Allow price access in Payments → Square"
+          ? "Allow price access in Payments → Square settings"
           : "Booked service prices of verified bookings"
         : verifiedReason,
     },
     {
-      label: "Return on ad spend",
+      label: "Booking return on spend",
       value: verified?.roas != null ? `${verified.roas.toFixed(1)}x` : null,
       note:
         verified?.roas != null
@@ -196,67 +178,114 @@ export function BookingResults({
     },
   ];
 
-  const singleClient = selectedClientId !== "all";
-
   return (
     <section className={`crm-panel ${styles.panel}`} aria-labelledby="crm-booking-results-title">
       <header className={styles.head}>
         <div className="crm-dashboard-widget-heading">
           <CalendarCheck aria-hidden="true" />
-          <h3 id="crm-booking-results-title">Bookings from ads</h3>
+          <h3 id="crm-booking-results-title">Website and booking activity</h3>
         </div>
         <small>{rangeLabel}</small>
       </header>
 
       <dl className={styles.grid}>
-        {tiles.map((tile) => (
-          <div key={tile.label} className={styles.tile}>
-            <dt>{tile.label}</dt>
-            <dd className={tile.tone === "good" ? styles.good : tile.tone === "bad" ? styles.bad : undefined}>
-              {tile.value ?? "—"}
-            </dd>
-            <dd className={styles.note}>
-              {tile.note}
-              {tile.fix && tile.value == null ? (
-                <>
-                  {" "}
-                  <button type="button" className={styles.fix} onClick={tile.fix.onClick}>
-                    {tile.fix.label}
-                  </button>
-                </>
-              ) : null}
-            </dd>
-          </div>
-        ))}
+        {tiles
+          .filter((_, index) => verified || index < 5)
+          .map((tile) => (
+            <div key={tile.label} className={styles.tile}>
+              <dt>{tile.label}</dt>
+              <dd className={tile.tone === "good" ? styles.good : tile.tone === "bad" ? styles.bad : undefined}>
+                {tile.value ?? "—"}
+              </dd>
+              <dd className={styles.note}>
+                {tile.note}
+                {tile.fix && tile.value == null ? (
+                  <>
+                    {" "}
+                    <button type="button" className={styles.fix} onClick={tile.fix.onClick}>
+                      {tile.fix.label}
+                    </button>
+                  </>
+                ) : null}
+              </dd>
+            </div>
+          ))}
       </dl>
 
       <div className={styles.foot}>
         <p>
-          Confirmed appointments include every booking, from ads or not. Only bookings Meta matched to
-          someone who saw or clicked an ad count as verified.
+          Confirmed appointments include all sources. Meta verifies bookings after an ad view or click.
           {confirmed.online && confirmed.withoutValue
             ? ` ${whole(confirmed.withoutValue)} of ${whole(confirmed.online)} online bookings have no price yet.`
             : confirmed.online
               ? ` Online bookings are worth ${money(confirmed.bookedValueCents)} at their service prices.`
               : ""}
         </p>
-        {canManage ? (
-          singleClient ? (
-            <button type="button" className="crm-button-secondary" onClick={() => setAdding((open) => !open)}>
-              <Plus aria-hidden="true" />
-              Add other ad spend
-            </button>
-          ) : (
-            <small>Pick one business in the header to add spend from Google, TikTok and others.</small>
-          )
-        ) : null}
       </div>
+    </section>
+  );
+}
 
-      {adding && singleClient && canManage ? (
+export function SpendEditor({
+  selectedClientId,
+  spendEntries,
+  rangeStart,
+  mutate,
+  onClose,
+}: {
+  selectedClientId: string;
+  spendEntries: CrmAdSpendEntry[];
+  rangeStart: string;
+  mutate: (payload: Record<string, unknown>, success: string) => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  const [platform, setPlatform] = useState("google");
+  const [spentOn, setSpentOn] = useState(() => {
+    // Today on the owner's own calendar, not in UTC.
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  });
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+
+  const spendInRange = spendEntries.filter(
+    (entry) => entry.clientId === selectedClientId && entry.spentOn >= rangeStart,
+  );
+
+  return (
+    <dialog
+      ref={ref}
+      className={styles.editor}
+      onCancel={onClose}
+      aria-label="Other ad spend"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div>
+        <header>
+          <h3>Other ad spend</h3>
+          <button type="button" aria-label="Close" onClick={onClose}>
+            <X />
+          </button>
+        </header>
+        <p>Meta spend syncs automatically. Add costs from other platforms here.</p>
+        {error && <p role="alert">{error}</p>}
         <form
           className={styles.form}
           onSubmit={async (event) => {
             event.preventDefault();
+            if (saving) return;
+            setSaving(true);
+            setError("");
             const amountCents = Math.round(Number(amount.replace(/[$,\s]/g, "")) * 100);
             try {
               await mutate(
@@ -266,7 +295,9 @@ export function BookingResults({
               setAmount("");
               setNote("");
             } catch {
-              // The CRM already shows the reason; the typed values stay put.
+              setError("Could not save this entry. Check the amount and date.");
+            } finally {
+              setSaving(false);
             }
           }}
         >
@@ -298,10 +329,15 @@ export function BookingResults({
           </label>
           <label>
             Note
-            <input value={note} maxLength={120} onChange={(event) => setNote(event.target.value)} placeholder="Optional" />
+            <input
+              value={note}
+              maxLength={120}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder="Optional"
+            />
           </label>
-          <button type="submit" className="crm-button-primary">
-            Save spend
+          <button type="submit" disabled={saving} className="crm-button-primary">
+            {saving ? "Saving…" : "Save spend"}
           </button>
           {spendInRange.length ? (
             <ul className={styles.entries}>
@@ -317,7 +353,9 @@ export function BookingResults({
                     aria-label={`Remove ${money(entry.amountCents)} ${PLATFORM_NAMES[entry.platform] ?? entry.platform} spend`}
                     onClick={() =>
                       window.confirm("Remove this spend entry?") &&
-                      void mutate({ action: "delete_ad_spend", id: entry.id }, "Spend removed.").catch(() => {})
+                      void mutate({ action: "delete_ad_spend", id: entry.id }, "Spend removed.").catch(() =>
+                        setError("Could not remove this entry."),
+                      )
                     }
                   >
                     <Trash2 aria-hidden="true" />
@@ -327,7 +365,7 @@ export function BookingResults({
             </ul>
           ) : null}
         </form>
-      ) : null}
-    </section>
+      </div>
+    </dialog>
   );
 }

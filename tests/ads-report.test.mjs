@@ -276,7 +276,7 @@ test("the Ads tab is a main tab and respects the workspace date range", () => {
   // A daily "is the money working" question belongs beside Dashboard and
   // Leads, not filed under channel setup.
   assert.match(crmApp, /id: "ads", label: "Ads", icon: <Megaphone \/>, section: "MAIN"/);
-  assert.match(crmApp, /\["dashboard", "leads", "calls", "ads", "payments"\]/);
+  assert.match(crmApp, /const showRangeFilter = \[[^\]]*"ads"/);
   assert.match(crmApp, /view === "ads" && \(/);
 });
 
@@ -325,7 +325,7 @@ test("the tab is always open, covers every setup state and offers the snippet", 
     "No Meta ad data yet",
     "No campaigns yet",
     "Backfilling history.",
-    "Spend is arriving, but no lead can be traced to it",
+    "without campaign tracking",
     "Older spend is missing",
   ]) {
     assert.ok(adsView.includes(copy), `${copy} is handled`);
@@ -339,17 +339,11 @@ test("the tab is always open, covers every setup state and offers the snippet", 
 const has = (source, text) => assert.ok(source.includes(text), `${text} is present`);
 
 test("the tab answers one question first, then keeps every figure", () => {
-  // Three sections, each a question: the money, the bookings, the campaigns.
-  const order = ['title="Money"', "<RevenueOverview", "Every $1 you spent", 'title={takesBookings ? "Bookings" : "Results"}',
-    "{bookingResults}\n", "From ad to customer", 'title="Your ads"', "crm-ads-campaigns-title", "layout.trend", "Ads and everything else"]
-    .map((mark) => adsView.lastIndexOf(mark));
-  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), "the sections keep their order");
-  has(adsView, 'className="crm-view crm-dashboard-view crm-ads-view"');
-  has(adsView, "Every $1 you spent on ads brought back");
-  has(adsView, "<strong>{backPerDollar(paid.roas)}</strong>");
-  has(adsView, "spentCents={hasMetaData ? totals.spendCents : null}");
-  has(adsView, "earnedCents={hasMetaData ? paid.revenueCents : null}");
-  has(adsView, "{ratio(paid.roas)} return on ad spend");
+  assert.match(adsView, /<DailyChart[\s\S]*?Return on ad spend[\s\S]*?Meta campaigns[\s\S]*?<RevenueOverview/);
+  for (const item of ["Campaigns","Funnel","Business totals","ratio(paid.roas)","cost(attributed)","cost(resultCost)","cost(totals.cpcCents)"])
+    has(adsView, item);
+  has(adsView, "spending === selectedClientId && addSpend");
+  has(adsView, 'canManage && mutate && selectedClientId !== "all"');
   // Leads traced to a campaign come first; Meta's verified bookings speak only
   // for a business that has none.
   has(adsView, "totals.leads === 0 && verified != null && verified.bookings > 0");
@@ -368,21 +362,18 @@ test("the tab answers one question first, then keeps every figure", () => {
   for (const each of ["totals.cpcCents", "totals.costPerLeadCents", "totals.costPerBookedCents", "totals.costPerWonCents"])
     has(adsView, `each={${each}}`);
   // The rest of the marketing picture for the same range.
-  has(adsView, "<h3>Ads and everything else</h3>");
+  has(adsView, "<h3>Acquisition sources</h3>");
   for (const copy of ["Appointments booked", "came from", "Ads&apos; share of revenue", "`${adRevenueShare}%`"])
     has(adsView, copy);
   // A good or bad return is never colour alone: it carries an icon and words.
-  has(adsView, 'label: "Earning more than it costs"');
-  has(adsView, 'label: "Costing more than it has earned"');
+  has(adsView, 'label: "Attributed value covers spend"');
+  has(adsView, 'label: "Attributed value below spend"');
 });
 
 test("spend and leads are charted day by day without a second axis", () => {
-  // Two single-series charts on one shared day axis, each on its own scale,
-  // and the same numbers in a table for screen readers.
-  has(adsView, "function DailyChart(");
-  has(adsView, "crm-ads-daily-bars is-spend");
-  has(adsView, "crm-ads-daily-bars is-leads");
-  has(adsView, '<table className="sr-only">');
+  // The metric switcher displays one scale, with the same values in a screen-reader table.
+  for (const item of ['function DailyChart(', 'aria-label="Chart metric"', 'role="slider"', 'format(c.key, p[c.key])', '<table className="sr-only">'])
+    has(adsView, item);
   // Long ranges group into weeks so bars stay readable.
   has(adsView, "const byWeek = days > 45;");
   // Only leads the report credits to a campaign, so the chart adds up to the
@@ -401,7 +392,7 @@ test("budget use is never understated", () => {
 });
 
 test("one campaign table carries delivery as well as money", () => {
-  for (const header of ["Campaign", "Spend", "Leads", "Cost per lead", "Booked jobs", "Won customers", "Revenue", "Return"])
+  for (const header of ["Campaign", "Spend", "Booked jobs", "Won customers", "Return"])
     has(adsView, `<th>${header}</th>`);
   // Impressions and clicks tell you whether a bad cost per lead is a delivery
   // problem or a conversion problem, so every row still shows them.
@@ -409,18 +400,19 @@ test("one campaign table carries delivery as well as money", () => {
     "count(campaign.impressions)",
     "count(campaign.clicks)",
     "percent(campaign.ctr)",
-    "cost(campaign.costPerLeadCents)",
+    "campaign.costPerLeadCents", "cost(perResult)", "Verified bookings", "Booked value", "Won value",
     "cost(campaign.costPerBookedCents)",
     "cost(campaign.costPerWonCents)",
-    "ratio(campaign.roas)",
+    "ratio(roas)",
   ])
     has(adsView, figure);
   // The return pill says its verdict in words, not only colour.
   has(adsView, '<span className="sr-only">, {verdict.label}</span>');
   // The campaign name opens its drawer.
-  has(adsView, "onClick={() => setOpenCampaignId(campaign.campaignId)}");
+  has(adsView, "setSelection({ clientId: selectedClientId, campaignId: campaign.campaignId })");
   // On a phone each row becomes a labelled card, so nothing scrolls sideways.
-  has(read("app/crm/controls.css"), ".crm-ads-table td[data-label]::before { content: attr(data-label)");
+  assert.match(read("app/crm/AdsLayout.module.css"), /content:\s*attr\(data-label\)/);
+  for (const control of ["Search campaigns and ads","Filter campaigns","Sort campaigns"]) has(adsView,control);
 });
 
 test("a campaign opens in a drawer that reads top to bottom", () => {
@@ -430,7 +422,7 @@ test("a campaign opens in a drawer that reads top to bottom", () => {
   // Kept simple on purpose: spent, earned, back per $1 and a verdict.
   assert.match(adsView, /aria-label="Campaign summary"/);
   assert.match(adsView, /<Verdict roas=\{earnedRoas\} \/>/);
-  for (const label of ["Spent", "Earned", "Back per $1"])
+  for (const label of ["Spent", "Back per $1"])
     assert.ok(adsView.includes(`<dt>${label}</dt>`), `${label} is in the campaign summary`);
   // Each ad is one card with one line of numbers: spent, leads, won.
   assert.match(adsView, /aria-label="Ads in this campaign"/);

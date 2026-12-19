@@ -1,27 +1,177 @@
-/* What the Ads tab adds to the shared frame in PageSections.module.css. */
-.page { min-width: 0; }
-:is(:global(.crm-ads-notice), :global(.crm-ads-toast)) + .page { margin-top: 12px; }
-
-/* The return card is the narrow one now, so it reads top to bottom. */
-:global(#crm-app) .score { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; }
-:global(#crm-app) .score :global(.crm-ads-score-answer) { padding: 24px; border-right: 0; border-bottom: 1px solid var(--crm-line); }
-:global(#crm-app) .score :global(.crm-ads-score-answer) > strong { font-size: 40px; line-height: 46px; }
-:global(#crm-app) .score :global(.crm-ads-score-money) { padding: 20px 24px; }
-:global(#crm-app) .score :global(.crm-ads-money) > div { grid-template-columns: 48px minmax(0, 1fr); }
-:global(#crm-app) .score :global(.crm-ads-money) dd > strong { min-width: 64px; font-size: 18px; }
-
-:global(#crm-app) .page :global(.crm-ads-footnote) { padding: 12px 24px 14px; border-top: 1px solid var(--crm-line); }
-
-/* The daily chart fills its card, so both cards in the row end together. */
-.trend { display: flex; flex-direction: column; }
-:global(#crm-app) .trend :global(.crm-ads-daily) { flex: 1; grid-template-rows: minmax(112px, 1.5fr) minmax(72px, 1fr) auto; }
-:global(#crm-app) .trend :global(.crm-ads-daily-hits) { height: auto; bottom: 44px; }
-
-/* A tablet keeps the table; a phone turns its rows into cards (controls.css). */
-@media (min-width: 761px) {
-  @container (max-width: 900px) {
-    :global(#crm-app) .campaigns :global(.crm-ads-table) { font-size: 13px; }
-    :global(#crm-app) .campaigns :global(.crm-ads-table) :is(th, td) { padding-inline: 7px; }
-    :global(#crm-app) .campaigns :global(.crm-ads-table-name) { min-width: 150px; }
+/* Keep the shell's tenant palette and isolate the compact controls from the CRM defaults. */
+:global(#crm-app) .root.root {
+  --line:var(--crm-line);
+  --paper:var(--crm-card);
+  --muted:var(--crm-muted);
+  --brand:var(--crm-accent);
+  --soft:color-mix(in srgb,var(--crm-subtle) 50%,transparent);
+  --risk:#b03921;
+  container-type:inline-size;
+  grid-template-columns:minmax(0,1fr);
+  gap:16px;
+  font-variant-numeric:tabular-nums;
+  color:var(--crm-ink);
+  & :is(.top,.metrics,.tabs,.table,.empty,.alert,.warning) button {
+    background:transparent;border:0;border-radius:6px;padding:0;min-height:32px;height:auto;
+    width:auto;color:inherit;font:500 13px/1.4 var(--crm-font-heading);letter-spacing:normal;
+    transform:none;box-shadow:none;gap:7px;text-align:left;
   }
+  & .controls :is(input,button,select),& .sort {
+    height:34px;min-height:34px;max-width:100%;width:auto;min-width:0;
+    color:var(--crm-ink);background:var(--paper);font:500 13px var(--crm-font-heading);
+    border-radius:7px;padding:0 11px;border:1px solid var(--line);box-shadow:0 1px 2px #12162b06;
+  }
+  & .controls select {appearance:auto;padding:0 6px}
+  & .controls .search input {width:100%;padding-left:32px;font-weight:400}
+  & .controls .sort {width:34px;display:grid;place-content:center;position:relative;flex:none}
+  & .controls .sort select {position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+  & .controls button.primary {background:var(--brand);color:var(--crm-on-accent,#fff);border-color:transparent}
+  & .controls button:hover {background:var(--crm-subtle)}
+  & .controls button.primary:hover {background:var(--brand);filter:brightness(.94)}
+  & :is(.plot,button):focus-visible,& .sort:focus-within {outline:2px solid var(--brand);outline-offset:2px}
+  & .top h2 {display:flex;align-items:baseline;gap:12px;margin:0;font-size:19px;font-weight:610;letter-spacing:-.03em}
+  & .top h2 small {font-size:12px;letter-spacing:0;color:var(--muted);font-weight:400}
+  & .metrics button {display:grid;justify-content:start;align-content:center;gap:4px;min-width:0;white-space:normal;border-radius:0;position:relative;padding:16px 20px 18px}
+  & .metrics button+button {border-left:1px solid var(--line)}
+  & .metrics button[aria-pressed=true]:after {content:"";position:absolute;inset:auto 0 -1px;height:2px;background:var(--brand)}
+  & .metrics button[aria-pressed=true] span {color:var(--crm-ink)}
+  & .metrics button:hover {background:var(--soft)}
+  & .tabs button {min-height:52px;border-radius:0;border-bottom:2px solid transparent;color:var(--muted)}
+  & .tabs button[aria-pressed=true] {color:var(--crm-ink);border-color:var(--brand);font-weight:600}
+  & .table button {font-weight:600;white-space:normal;min-height:0;overflow-wrap:anywhere;display:block}
+  & :is(.table tr:hover,.tabs) button:hover,& .table tr:hover button {color:var(--brand)}
+  & :is(.alert,.warning,.empty) button {font-size:12px;text-decoration:underline;text-underline-offset:3px}
+  & :is(.alert,.controls,.table,.warning) svg {width:16px;height:16px;flex:none}
+  & .low {color:var(--risk)}
+  & :is(.business,.funnel) :global(.crm-panel) {border:0;border-radius:0;box-shadow:none;min-width:0;background:transparent}
+  & :is(.business,.funnel) :global(.crm-panel) > header {padding:14px 20px;border-bottom:1px solid var(--line)}
+  & :is(.business,.funnel) h3 {font-size:14px;font-weight:600;line-height:20px}
+  & :is(.business,.funnel) :global(.crm-dashboard-widget-heading) svg {display:none}
+  & .business :global(.crm-panel)+:global(.crm-panel) {border-left:1px solid var(--line)}
+  & .funnel :global(.crm-panel)+:global(.crm-panel) {border-top:1px solid var(--line)}
+  & .funnel :global(.crm-ads-footnote) {padding:10px 20px;border-top:1px solid var(--line)}
+}
+:global(#crm-app[data-theme=glass]) .root.root {--risk:#ffab93}
+.top,.toolbar,.controls,.tabs,.alert {display:flex;align-items:center;gap:8px}
+.top,.toolbar {justify-content:space-between;flex-wrap:wrap}
+.top .controls {margin-left:auto}
+.alert,.warning {padding:7px 16px;border-radius:7px;font-size:13px;line-height:20px;color:var(--crm-ink);background:color-mix(in srgb,#dc9120 8%,var(--paper));border:1px solid color-mix(in srgb,#dc9120 28%,var(--line))}
+.alert {flex-wrap:wrap}
+.alert button:first-of-type,.warning summary span {margin-left:auto}
+.warning summary {display:flex;align-items:center;gap:10px;cursor:pointer;min-height:29px}
+.warning summary span {font-weight:550;text-decoration:underline;text-underline-offset:3px}
+.warning p {margin:8px 0}
+.warning code {overflow-wrap:anywhere;white-space:normal}
+.overview,.workspace {background:var(--paper);border:1px solid var(--line);border-radius:11px;box-shadow:0 2px 4px #12162b04;min-width:0}
+.overview {display:grid;grid-template-columns:minmax(0,1fr) minmax(275px,30%)}
+.analytics {display:flex;flex-direction:column;min-width:0}
+.metrics {display:grid;grid-template-columns:1.15fr 1fr 1fr;border-bottom:1px solid var(--line)}
+.metrics span,.summary span,.summary dt {font-size:13px;font-weight:500;color:var(--muted)}
+.metrics strong,.summary>div>strong {display:block;font-size:clamp(25px,2.6cqw,33px);font-weight:610;letter-spacing:-.045em;line-height:1.2;overflow-wrap:anywhere}
+.chart {display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:minmax(134px,1fr) auto;gap:9px 12px;flex:1;padding:20px 22px 16px 18px}
+.plot {display:flex;position:relative;cursor:crosshair;isolation:isolate;touch-action:pan-y}
+.plot:before {content:"";position:absolute;inset:0;z-index:-1;border-bottom:1px solid var(--line);background:linear-gradient(var(--line) 1px,transparent 1px) 0 0/100% 33.333%}
+.plot>span {display:flex;justify-content:center;align-items:flex-end;flex:1;min-width:0}
+.plot i {width:74%;max-width:42px;background:color-mix(in srgb,var(--brand) 82%,var(--paper));border-radius:3px 3px 0 0;transition:background .14s}
+.plot:has([data-active=true]) i {background:color-mix(in srgb,var(--brand) 32%,var(--paper))}
+.plot [data-active=true] i {background:var(--brand)}
+.plot>small {position:absolute;inset:40% 0 auto;color:var(--muted);text-align:center;background:var(--paper);font-size:12px}
+.scale,.axis {display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.scale {flex-direction:column;text-align:right;margin-block:-6px}
+.axis {grid-column:2}
+.tip {display:grid;gap:4px;position:absolute;top:3px;transform:translateX(-50%);pointer-events:none;background:#1d1c27;color:#fff;padding:10px 12px;min-width:170px;border-radius:7px;box-shadow:0 6px 16px #11132b1f;font-size:12px}
+.tip span {display:flex;gap:12px;justify-content:space-between}
+.tip b {margin-bottom:2px}
+.summary {display:flex;flex-direction:column;justify-content:space-between;background:var(--soft);border-left:1px solid var(--line);border-radius:0 11px 11px 0;padding:17px 21px;gap:14px;min-width:0}
+.summary>div>strong {margin:4px 0 2px}
+.summary small,.budget>span:first-child {font-size:12px;color:var(--muted);font-weight:400}
+.summary dl {display:grid;gap:9px;margin:0}
+.summary dl>div {display:flex;gap:6px;justify-content:space-between;flex-wrap:wrap}
+.summary dd {font-size:13px;font-weight:600;margin:0}
+.budget {display:grid;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+:global(#crm-app) .root .budget :global(.crm-ads-budget){height:5px;margin:0;background:var(--line)}
+:global(#crm-app) .root .budget :global(.crm-ads-budget):not(:global(.is-over)) > span {background:var(--brand)}
+.toolbar {padding-inline:18px;border-bottom:1px solid var(--line)}
+.tabs {gap:22px}
+.toolbar .controls {margin-block:8px}
+.search {position:relative;width:190px;min-width:0;display:block}
+.search svg {position:absolute;left:10px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted)}
+.table {width:100%;border-collapse:collapse;text-align:right;line-height:19px;font-size:13px}
+.table th {text-align:inherit;font-size:12px;font-weight:500;color:var(--muted);background:var(--soft);padding:8px 12px;white-space:nowrap}
+.table td {padding:12px;border-top:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+.table :is(th,td):first-child {text-align:left;padding-left:18px;width:32%;white-space:normal;overflow-wrap:anywhere}
+.table :is(th,td):last-child {width:38px;padding-left:2px;color:var(--muted)}
+.table small {display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.table tbody tr {cursor:pointer;transition:background .14s}
+.table tbody tr:hover,.table tbody tr:focus-within {background:var(--soft)}
+.table b {font-weight:590}
+.empty,.blank {display:flex;align-items:center;justify-content:center;gap:6px;padding:25px 14px;color:var(--muted);font-size:13px;text-align:center}
+.blank {flex:1;min-height:96px}
+.empty {flex-direction:column}
+.empty b {font-size:14px;color:var(--crm-ink)}
+.empty svg,.blank svg {width:18px;height:18px}
+.business {display:grid;grid-template-columns:minmax(0,1.8fr) minmax(290px,1fr)}
+@container (max-width:980px){
+  .table th,.table td {padding-inline:7px}
+  .business {grid-template-columns:minmax(0,1fr)}
+  :global(#crm-app) .root.root .business :global(.crm-panel)+:global(.crm-panel){border-left:0;border-top:1px solid var(--line)}
+}
+@container (max-width:815px){
+  .overview {grid-template-columns:minmax(0,1fr)}
+  .summary {display:grid;grid-template-columns:1fr 1.5fr;gap:10px 16px;border:0;border-top:1px solid var(--line);border-radius:0 0 10px 10px}
+  .budget {grid-column:1/-1}
+  .toolbar {gap:0}
+  .toolbar .controls {width:100%;margin-top:0}
+  .search {flex:1;width:auto}
+  .table,.table tbody {display:block}
+  .table thead {display:none}
+  .table tbody tr {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:12px 16px;gap:8px;border-top:1px solid var(--line);position:relative}
+  .table tbody tr:first-child {border-top:0}
+  .table tbody tr td {text-align:left;white-space:normal;overflow-wrap:anywhere;width:auto;padding:0;border:0}
+  .table tbody tr td:first-child {grid-column:1/-1;width:auto;padding:0 15px 0 0}
+  .table td[data-label]:before {content:attr(data-label);display:block;color:var(--muted);font-size:11px}
+  .table tbody tr td:last-child {position:absolute;right:12px;top:14px;width:16px}
+  .table small {font-size:11px;line-height:15px}
+  .table tr:has(td:nth-child(6):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container (max-width:520px){
+  :global(#crm-app) .root.root .top h2 {font-size:16px}
+  :global(#crm-app) .root.root .top h2 small {display:none}
+  :global(#crm-app) .root.root .controls button {padding:0 7px;font-size:12px}
+  :global(#crm-app) .root.root .controls select {font-size:12px}
+  :global(#crm-app) .root.root .metrics button {padding:12px 9px}
+  .metrics strong,.summary>div>strong {font-size:21px}
+  .metrics span,.summary span,.summary dt,.summary dd {font-size:12px}
+  .summary {padding:13px;grid-template-columns:1fr 1.2fr;gap:10px}
+  .summary dl {gap:6px}
+  .summary small {font-size:11px;display:block}
+  .chart {padding:14px 12px;grid-template-rows:100px auto;gap:6px}
+  .tabs {justify-content:space-between;width:100%;gap:5px}
+  .toolbar {padding-inline:12px}
+  .toolbar .controls {gap:5px}
+  .axis span:nth-child(even){display:none}
+  .table tbody tr {padding-inline:12px}
+}
+
+
+:global(#crm-app) .root .business dl > div {padding:15px 16px}
+:global(#crm-app) .root .business dl dd:first-of-type {font-size:22px;line-height:29px;overflow-wrap:anywhere}
+:global(#crm-app) .root .business dl > div:before {display:none}
+:global(#crm-app) .root .business :global(.crm-ads-glance-stat) strong {font-size:22px}
+:global(#crm-app) .root .funnel :global(.crm-ads-step) {padding:14px 16px}
+:global(#crm-app) .root .funnel :global(.crm-ads-step) strong {font-size:22px;line-height:28px}
+:global(#crm-app) .root .warning summary span {font-size:12px;white-space:nowrap}
+:global(#crm-app) .root :global(.crm-ads-drawer-intro) dd {font-size:22px;line-height:28px}
+:global(#crm-app) .root :global(.crm-ads-drawer-body){gap:18px}
+:global(#crm-app) .root :global(.crm-ads-drawer) :global(.crm-ads-verdict) {font-size:12px}
+@container (max-width:520px){
+ .summary dt {font-size:11px}
+ .summary dl>div {gap:2px}
+ .metrics span {line-height:16px}
+}
+@container (max-width:350px) {
+ :global(#crm-app) .root.root .controls button svg {display:none}
+ :global(#crm-app) .root.root .tabs button {font-size:12px}
+ .summary {grid-template-columns:.86fr 1.14fr}
+ .metrics strong {font-size:18px}
 }

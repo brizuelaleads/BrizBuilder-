@@ -48,3 +48,25 @@
   .tile dd:not(.note) { font-size: 24px; line-height: 32px; }
   .form { grid-template-columns: minmax(0, 1fr); padding-inline: 20px; }
 }
+
+/* Other spend belongs to the selected business only. */
+:global(#crm-app) .editor {
+  margin:0 0 0 auto;padding:0;border:0;width:min(440px,100%);max-width:100%;height:100dvh;max-height:100dvh;
+  color:var(--crm-ink);background:var(--crm-card);overscroll-behavior:contain;
+  & > div {padding:20px;min-height:100%}
+  & header {display:flex;align-items:center;justify-content:space-between;gap:12px}
+  & h3 {font-size:18px;letter-spacing:-.02em;font-weight:600}
+  & p {font-size:13px;color:var(--crm-muted);line-height:20px;margin:10px 0 20px}
+  & p[role=alert] {color:var(--risk)}
+  & .form {padding:0;grid-template-columns:minmax(0,1fr);gap:16px}
+  & .form :is(input,select) {width:100%;height:38px;min-height:38px;border:1px solid var(--crm-line);border-radius:6px;padding:0 10px;background:var(--crm-card);color:var(--crm-ink);font-size:14px;appearance:auto}
+  & button {border-radius:7px;height:36px;min-height:36px;font-size:13px}
+  & button[type=submit] {background:var(--crm-accent);color:var(--crm-on-accent,#fff)}
+  & button[aria-label] {display:grid;place-items:center;width:32px;height:32px;min-height:32px;background:var(--crm-subtle);color:var(--crm-ink);padding:0;box-shadow:none}
+  & button svg {width:16px;height:16px}
+  & .entries li {overflow-wrap:anywhere}
+}
+.editor::backdrop {background:#12142859}
+:global(#crm-app) .panel .tile {padding:16px 18px}
+:global(#crm-app) .panel .tile dd:not(.note) {font-size:23px;line-height:30px;overflow-wrap:anywhere}
+:global(#crm-app) .panel .fix {display:inline;height:auto;min-height:0;background:none;padding:0;box-shadow:none;font-size:12px;color:inherit;white-space:normal}
