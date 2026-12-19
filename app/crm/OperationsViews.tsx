@@ -12,7 +12,7 @@ import type {
 } from "../../db/crm";
 import { ChevronLeft, ChevronRight, Clock3, Globe, MapPin, Pencil, Settings2, Trash2, UserRound, X } from "lucide-react";
 import type { TenantBranding } from "../../db/branding";
-import { SquareBookingContact } from "./SquareBookingList";
+import { SquareBookingContact } from "./SquareBookingContact";
 import { Badge, BusinessMark, dateTime, EmptyState, Field, getFormValue, localDateTimeInputValue, Modal, money, shortDate } from "./ui";
 
 type Mutate = (input: Record<string, unknown>, success: string) => Promise<unknown>;

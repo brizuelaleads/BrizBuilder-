@@ -4029,9 +4029,9 @@ export async function getSupabaseCrmBootstrap(
       ["connected", "attention"].includes(row.status) && squareClientIds.includes(String(row.client_id)) &&
       row.scopes?.includes("APPOINTMENTS_ALL_READ"));
     if (bookingAccounts.length) {
-      // Keep these out of lead linkage, editable appointments and ad metrics.
+      // Explicit links only. Square remains the appointment editor.
       const imported = await assertOk(query<AnyRecord>("square_booking_records",
-        "id,client_id,contact_id,customer_name,status,starts_at,ends_at,booked_at")
+        "id,client_id,lead_id,contact_id,customer_name,status,starts_at,ends_at,booked_at")
         .in("connection_id", bookingAccounts.map(row => row.id))
         .not("first_confirmed_at", "is", null).order("booked_at", { ascending: false })) as AnyRecord[] | null;
       for (const row of imported ?? []) {
@@ -4041,7 +4041,7 @@ export async function getSupabaseCrmBootstrap(
           id: "square:" + row.id, source: "square", clientId: String(row.client_id),
           bookedAt: String(row.booked_at),
           canViewSquareContact: isLbOwner(context.role) || context.role === "CLIENT_OWNER" || context.role === "CLIENT_MANAGER",
-          clientName: String(client.business_name ?? "Client"), leadId: null, contactId: String(row.contact_id ?? ""),
+          clientName: String(client.business_name ?? "Client"), leadId: nullable(row.lead_id), contactId: String(row.contact_id ?? ""),
           contactName: String(row.customer_name || "Square customer"), assignedEmployee: null,
           serviceType: "Square online booking", startsAt: String(row.starts_at), endsAt: String(row.ends_at),
           address: null, notes: "", status: String(row.status),
@@ -4051,6 +4051,12 @@ export async function getSupabaseCrmBootstrap(
   } catch {
     console.error("Square status or appointments could not be loaded.");
   }
+
+  // Include read-only times in lead details without adding a second calendar
+  // entry, changing editable appointment rows or triggering reminders.
+  const leadAppointments = appointmentRows.concat(squareAppointments.filter(a => a.leadId).map(a => ({
+    id: a.id, client_id: a.clientId, lead_id: a.leadId, starts_at: a.startsAt, ends_at: a.endsAt, status: a.status,
+  })));
 
   // Fault-isolated for the same reason as the reads above. Only a client user
   // has a tenant to register devices against; an agency viewer sees no count.
@@ -4093,7 +4099,7 @@ export async function getSupabaseCrmBootstrap(
       vapidPublicKey: vapidPublicKey(),
       subscribedDevices,
     },
-    leads: leadRows.map((row: AnyRecord) => projectLeadAppointment(mapLead(row), appointmentRows)),
+    leads: leadRows.map((row: AnyRecord) => projectLeadAppointment(mapLead(row), leadAppointments)),
     contacts: contactRows.map(mapContact),
     companies: companyRows.map(mapCompany),
     websites: websiteRows.map(mapWebsite),

@@ -1,0 +1,5 @@
+.contact { min-width: 0; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.show { min-height: 33px; padding: 5px 12px; border-radius: 8px; background: var(--crm-surface); color: var(--crm-ink); border: 1px solid var(--crm-border); font-size: 12px; font-weight: 600; margin-block: 4px; }
+.show:hover { background: var(--crm-canvas); }
+.details { margin-top: 4px; color: var(--crm-ink); font-variant-numeric: tabular-nums; user-select: text; }
+.contact [role="alert"] { margin: 6px 0; }

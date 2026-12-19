@@ -668,10 +668,6 @@ export function CrmApp({
   const appointmentsForView = view === "calendar" && data.squareAppointments?.length
     ? data.appointments.concat(data.squareAppointments).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
     : data.appointments;
-  const squareBookings = view === "leads" ? (data.squareAppointments ?? []).filter(appointment =>
-    (effectiveSelectedClientId === "all" || appointment.clientId === effectiveSelectedClientId) &&
-    (!rangeCutoff || crmTimestamp(appointment.bookedAt ?? appointment.startsAt) >= rangeCutoff)
-  ) : [];
   const filteredAppointments = appointmentsForView.filter(
     (appointment) =>
       effectiveSelectedClientId === "all" ||
@@ -946,8 +942,7 @@ export function CrmApp({
     openTaskCount;
   const topbarDetail =
     view === "leads"
-      ? `${filteredLeads.length} ${filteredLeads.length === 1 ? "lead" : "leads"}` +
-        (squareBookings.length ? ` · ${squareBookings.length} Square ${squareBookings.length === 1 ? "booking" : "bookings"}` : "")
+      ? `${filteredLeads.length} ${filteredLeads.length === 1 ? "lead" : "leads"}`
        : view === "pipeline"
          ? `${workspaceLeads.length} ${workspaceLeads.length === 1 ? "lead" : "leads"}`
        : view === "calls"
@@ -1442,8 +1437,6 @@ export function CrmApp({
         {view === "leads" && (
           <LeadsView
             leads={filteredLeads}
-            squareBookings={squareBookings}
-            onRefresh={refresh}
             onOpenLead={openLead}
             onAddLead={() => setModal("lead")}
             mutate={mutate}
@@ -1841,7 +1834,7 @@ export function CrmApp({
           notes={data.notes}
           activities={data.activities}
           tasks={data.tasks}
-          appointments={data.appointments}
+          appointments={data.appointments.concat(data.squareAppointments ?? [])}
           calls={data.calls}
           metaAdInsights={data.metaAdInsights}
           mutate={mutate}

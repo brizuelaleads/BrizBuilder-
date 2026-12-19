@@ -106,3 +106,12 @@ test("booking writes stay isolated from ads, billing, messaging and calendar edi
   assert.match(source("app/CrmApp.tsx"), /view === "calendar" && data.squareAppointments/);
   assert.match(source("app/crm/OperationsViews.tsx"), /openAppointment.source !== "square"/);
 });
+
+test("Square bookings use the regular lead list and read-only Square appointments in lead details", () => {
+  const source = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+  const views = source("app/crm/LeadsViews.tsx");
+  assert.doesNotMatch(views, /SquareBookingList|squareBookings|No other leads/);
+  assert.match(views, /useSquareBookingContact\(/);
+  assert.match(views, /appointment=\{managedBySquare \? null : linkedAppointment\}/);
+  assert.match(source("db/supabase-crm.ts"), /leadId: nullable\(row\.lead_id\), contactId/);
+});

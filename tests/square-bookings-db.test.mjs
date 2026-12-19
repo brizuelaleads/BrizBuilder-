@@ -109,6 +109,67 @@ test("Square booking migration isolates clients, routes receipts, leases work an
   assert.equal(await save({ bookingId: "third" }, null), false);
   assert.equal(await value("select contact_id from square_booking_records where booking_id='third'"), contact);
   assert.equal((await rows(visible)).length, 3);
+  // Install the lead migration after live confirmations already exist.
+  await db.exec(`reset role;
+    alter table contacts add column first_name text, add column last_name text,
+      add column created_at timestamptz, add column marketing_consent text default 'unknown';
+    create table pipelines(id uuid primary key default gen_random_uuid(), organization_id uuid, client_id uuid, is_default boolean);
+    create table pipeline_stages(id uuid primary key default gen_random_uuid(), pipeline_id uuid, organization_id uuid, slug text);
+    insert into pipelines(organization_id,is_default) select id,true from organizations;
+    insert into pipeline_stages(pipeline_id,organization_id,slug) select id,organization_id,'appointment-booked' from pipelines;
+    create table leads(id uuid primary key default gen_random_uuid(), organization_id uuid, client_id uuid,
+      contact_id uuid references contacts(id), pipeline_id uuid, stage_id uuid, service_requested text,
+      source text, status text, created_at timestamptz, consent_status text, meta_eligible boolean,
+      meta_eligibility_reason text, archived_at timestamptz);
+    grant select,insert on leads,contacts to service_role;
+    grant select on pipelines,pipeline_stages to service_role;
+    insert into leads(organization_id,client_id,contact_id,source,status)
+      select organization_id,client_id,id,'Website','QUALIFIED' from contacts where email='PAT@example.org';
+  `);
+  const fresh = { bookingId: "fresh", customerId: "new-buyer" };
+  const person = { name: "Taylor Van Example", email: "taylor@example.org", phone: "+15555550108" };
+  assert.equal(await save(fresh, person), true);
+  await db.exec(migration("20261219023427_square_booking_leads"));
+  await db.exec("set role service_role");
+  const linkedId = key => value("select lead_id from square_booking_records where booking_id=$1", key);
+  assert.equal(await linkedId("appt"), null);
+  assert.equal(await linkedId("unseen"), null);
+  assert.equal(await linkedId("second"), null);
+  assert.equal(await linkedId("third"), await value("select id from leads where source='Website' and status='QUALIFIED'"));
+  const [lead] = await rows("select * from leads where source='Square'");
+  assert.equal(lead.id, await linkedId("fresh"));
+  assert.equal(lead.client_id, a.id);
+  assert.equal(lead.status, "APPOINTMENT_BOOKED");
+  assert.equal(lead.stage_id, await value("select id from pipeline_stages"));
+  assert.equal(lead.meta_eligible, false);
+  assert.equal(lead.consent_status, "unknown");
+  assert.equal(lead.created_at.toISOString(), new Date(snapshot.createdAt).toISOString());
+  assert.deepEqual(await rows("select first_name,last_name,email,phone,marketing_consent from contacts where id=$1", lead.contact_id),
+    [{first_name:"Taylor",last_name:"Van Example",email:null,phone:null,marketing_consent:"unknown"}]);
+  assert.equal(await save(fresh, person), false);
+  assert.equal(await save({ ...fresh, version: 2, startsAt: "2026-12-20T08:15:00Z" }, person), true);
+  assert.equal(await save({ ...fresh, version: 1, customerId: "late" }, person), false);
+  assert.equal(await save({ ...fresh, bookingId: "repeat" }, person), true);
+  assert.equal(await linkedId("repeat"), lead.id);
+  assert.equal(await save({ ...fresh, version: 3, status:"CANCELED" }, null), true);
+  assert.equal(await linkedId("fresh"), lead.id);
+  assert.equal(await value("select count(*)::int from leads"), 2);
+  const retry = { bookingId:"retry", customerId:"other-buyer" };
+  assert.equal(await save(retry, null), true);
+  assert.equal(await linkedId("retry"), null);
+  assert.equal(await save(retry, person), true);
+  assert.ok(await linkedId("retry"));
+  assert.notEqual(await linkedId("retry"), lead.id);
+  await db.exec("reset role; delete from leads where id=(select lead_id from square_booking_records where booking_id='retry'); set role service_role");
+  assert.equal(await save({ ...retry, version: 1 }, person), true);
+  assert.equal(await linkedId("retry"), null);
+  await db.exec("reset role; update square_connections set environment='sandbox'; set role service_role");
+  await rows("update square_connections set booking_paused=false,booking_since=$1,booking_location_id='loc'", since);
+  assert.equal(await value("select save_square_booking($1,'sandbox','seller','loc',$2,$3,$4)", id,since,JSON.stringify(snapshot),JSON.stringify(person)), true);
+  assert.equal(await linkedId("appt"), null);
+  assert.equal(await value("select count(*)::int from leads"), 2);
+  await db.exec("reset role; update square_connections set environment='production'; set role service_role");
+  await rows("update square_connections set booking_paused=false,booking_since=$1,booking_location_id='loc'", since);
   await db.exec("update square_connections set booking_paused=true");
   assert.equal(await enqueue("later"), false);
   assert.equal(await save({ version: 4 }), false);
@@ -118,6 +179,7 @@ test("Square booking migration isolates clients, routes receipts, leases work an
   assert.equal(await save({ version: 4 }), false);
   assert.equal(await value("select count(*)::int from square_booking_records"), 0);
   assert.equal(await value("select count(*)::int from square_booking_jobs"), 0);
-  assert.equal(await value("select count(*)::int from contacts"), 2);
+  assert.equal(await value("select count(*)::int from contacts"), 4);
+  assert.equal(await value("select count(*)::int from leads"), 2);
   assert.equal(await value("select booking_since from square_connections"), null);
 });

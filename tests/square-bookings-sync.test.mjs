@@ -152,7 +152,7 @@ test("Square connection, location preview and activation are read-only and requi
 
 const jobs = [{ event_id: "event", connection_id: c.id, booking_id: "appt", lease: "lease", attempts: 1 }];
 
-test("the worker reads the current booking, saves only the projection and finishes the leased receipt", async t => {
+test("the worker saves the booking and links its lead in one RPC before finishing the receipt", async t => {
   const { writes, calls } = setup(t, { jobs });
   await drainBookingQueue(token);
   assert.deepEqual(calls.map(u => u.pathname), ["/v2/bookings/appt","/v2/customers/buyer"]);
@@ -171,6 +171,13 @@ test("the worker saves a confirmation and schedules retry when Square customer l
   assert.equal(writes[0].body.p_booking.status, "CONFIRMED");
   assert.ok(writes[1].body.due_at);
   assert.equal(writes[1].body.finished_at, undefined);
+});
+
+test("a deleted Square profile does not prevent a confirmed appointment from creating a lead", async t => {
+  const { writes } = setup(t, { jobs, customerStatus: 404 });
+  await drainBookingQueue(token);
+  assert.deepEqual(writes[0].body.p_customer, { name: "Square customer", phone: null, email: null });
+  assert.ok(writes[1].body.finished_at);
 });
 
 test("the worker does not read customer data or store appointments at another location", async t => {

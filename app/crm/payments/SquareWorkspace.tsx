@@ -799,7 +799,7 @@ export function SquareWorkspace({ scope }: { scope: SquareScopeChoice }) {
                 onClick={() =>
                   window.confirm(
                     data.bookings?.since
-                      ? "Disconnect Square and remove imported appointments from BrizBuilder? Existing bookings and invoices stay in Square."
+                      ? "Disconnect Square and remove imported appointments from BrizBuilder? Leads and contacts stay in BrizBuilder. Bookings and invoices stay in Square."
                       : "Disconnect Square from BrizBuilder? Invoices already sent stay in Square, but their status will stop updating here.",
                   ) &&
                   void act({ action: "disconnect" }, "Square disconnected.", "disconnect")

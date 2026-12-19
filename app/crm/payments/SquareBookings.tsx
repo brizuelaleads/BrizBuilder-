@@ -74,7 +74,7 @@ export function SquareBookings({ data, clientId, connectHref, onData }: Props) {
       </div>
       {!settings?.since ? (
         <>
-          <p>Show new online appointments on your BrizBuilder calendar. Square handles booking, deposits, cancellations and no-show fees.</p>
+          <p>Show new online bookings in Leads and on your calendar. Square handles booking, deposits, cancellations and no-show fees.</p>
           {!settings ? (
             <div className={styles.row}>
               <a className="crm-button-primary" href={bookingHref}>
@@ -108,10 +108,10 @@ export function SquareBookings({ data, clientId, connectHref, onData }: Props) {
                 <div className={styles.preview}>
                   <strong>{preview.location.name} · Next 30 days</strong>
                   <p>{preview.exampleCount}{preview.more ? "+" : ""} confirmed online {preview.exampleCount === 1 && !preview.more ? "booking" : "bookings"} found. Preview only. Existing bookings stay out of the sync.</p>
-                  <p>Includes every staff member and service at this location, including direct Square links. BrizBuilder uses email and phone to find an existing contact and saves the appointment and customer name.</p>
+                  <p>Includes every staff member and service at this location, including direct Square links. BrizBuilder uses email and phone to match contacts. It saves the appointment and customer name and links or creates a CRM lead. Leads and contacts remain if you disconnect.</p>
                   <label>
                     <input type="checkbox" checked={approved} disabled={busy} onChange={e => setApproved(e.target.checked)} />
-                    I authorize BrizBuilder to read and display new bookings for this location.
+                    I authorize BrizBuilder to import new bookings for this location into Leads and Calendar.
                   </label>
                   <button type="button" className="crm-button-primary" disabled={!approved || busy}
                     onClick={() => void run("booking_activate")}>Start tracking</button>

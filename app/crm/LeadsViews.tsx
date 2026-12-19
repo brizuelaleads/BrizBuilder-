@@ -41,7 +41,7 @@ import { Badge, dateTime, EmptyState, money, shortDate } from "./ui";
 import { LeadEditForm } from "./LeadEditForm";
 import { latestLinkedAppointment } from "../../lib/lead-corrections";
 import { CallTranscriptCard } from "./CallTranscriptCard";
-import { SquareBookingList } from "./SquareBookingList";
+import { useSquareBookingContact } from "./SquareBookingContact";
 
 type Mutate = (
   input: Record<string, unknown>,
@@ -106,16 +106,12 @@ function LeadsViewSwitcher({
 
 export function LeadsView({
   leads,
-  squareBookings,
-  onRefresh,
   onOpenLead,
   onAddLead,
   onShowPipeline,
   mutate,
 }: {
   leads: CrmLead[];
-  squareBookings: CrmAppointment[];
-  onRefresh: () => Promise<void>;
   onOpenLead: (lead: CrmLead) => void;
   onAddLead: () => void;
   onShowPipeline: () => void;
@@ -230,10 +226,6 @@ export function LeadsView({
         onShowPipeline={onShowPipeline}
       />
 
-      {squareBookings.length > 0 && (
-        <SquareBookingList bookings={squareBookings} onRefresh={onRefresh} />
-      )}
-
       <section className="crm-lead-summary-strip" aria-label="Lead summary">
         <article>
           <span>Total leads</span>
@@ -322,7 +314,7 @@ export function LeadsView({
                           <small>
                             {lead.phone ??
                               lead.email ??
-                              "No contact method"}
+                              (lead.source === "Square" ? "Square customer" : "No contact method")}
                           </small>
                         </span>
                       </span>
@@ -355,10 +347,8 @@ export function LeadsView({
         </section>
       ) : (
         <EmptyState
-          title={squareBookings.length && !leads.length ? "No other leads in this date range" : "No leads match these filters"}
-          description={squareBookings.length && !leads.length
-            ? "Open a Square booking above to see available contact details."
-            : "Clear a filter or add a new lead to get started."}
+          title="No leads match these filters"
+          description="Clear a filter or add a new lead to get started."
           action={
             <button className="crm-button-primary" onClick={onAddLead}>
               Add lead
@@ -708,7 +698,7 @@ export function LeadDetail({
   );
   const leadTasks = tasks.filter((task) => task.leadId === lead.id);
   const leadAppointments = appointments.filter(
-    (appointment) => appointment.leadId === lead.id,
+    (appointment) => appointment.leadId === lead.id && appointment.clientId === lead.clientId,
   );
   const leadCalls = calls.filter((call) => call.leadId === lead.id)
     .sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""));
@@ -724,7 +714,15 @@ export function LeadDetail({
   const latestCall = leadCalls[0] ?? null;
   const [activeTab, setActiveTab] = useState<LeadDetailTab>("overview");
   const [editing, setEditing] = useState(false);
-  const linkedAppointment = latestLinkedAppointment(lead, appointments);
+  const linkedAppointment = latestLinkedAppointment(lead, leadAppointments);
+  const managedBySquare = linkedAppointment?.source === "square";
+  const squareBooking = latestLinkedAppointment(lead, leadAppointments.filter(
+    item => item.source === "square" && item.status === "CONFIRMED" && item.canViewSquareContact,
+  ));
+  const square = useSquareBookingContact(!lead.phone || !lead.email ? squareBooking : null);
+  const phone = lead.phone || square.contact?.phone;
+  const email = lead.email || square.contact?.email;
+  const contactFallback = square.loading ? "Checking Square…" : square.error ? "Unavailable" : "Not provided";
   const tabListRef = useRef<HTMLElement | null>(null);
   const primaryTask =
     leadTasks.find((task) => task.status !== "COMPLETED");
@@ -823,24 +821,24 @@ export function LeadDetail({
         </header>
         {!editing ? <>
         <div className="lead-record-contact-bar">
-          <span>{lead.phone ? formatLeadPhone(lead.phone) : lead.email || "No contact information"}</span>
+          <span>{phone ? formatLeadPhone(phone) : email || (squareBooking ? contactFallback : "No contact information")}</span>
           <div>
-            <a className="lead-record-call" href={lead.phone ? `tel:${lead.phone}` : undefined} aria-disabled={!lead.phone}><Phone aria-hidden="true" />Call</a>
-            <a href={lead.phone ? `sms:${lead.phone}` : undefined} aria-disabled={!lead.phone}><MessageCircle aria-hidden="true" />Text</a>
-            {lead.email ? <a href={`mailto:${lead.email}`}><Mail aria-hidden="true" />Email</a> : null}
+            <a className="lead-record-call" href={phone ? `tel:${phone}` : undefined} aria-disabled={!phone}><Phone aria-hidden="true" />Call</a>
+            <a href={phone ? `sms:${phone}` : undefined} aria-disabled={!phone}><MessageCircle aria-hidden="true" />Text</a>
+            {email ? <a href={`mailto:${email}`}><Mail aria-hidden="true" />Email</a> : null}
           </div>
         </div>
         <nav ref={tabListRef} className="lead-record-nav" aria-label="Lead sections">
           {tabs.map((tab) => <button type="button" key={tab.id} className={activeTab === tab.id ? "active" : ""} aria-current={activeTab === tab.id ? "page" : undefined} onClick={() => setActiveTab(tab.id)}>{tab.label}{"count" in tab && tab.count ? <span>{tab.count}</span> : null}</button>)}
         </nav>
         </> : null}
-        {editing ? <main className="lead-record-content"><LeadEditForm key={lead.id} lead={lead} appointment={linkedAppointment} mutate={mutate} onDone={() => setEditing(false)} /></main> : <main className="lead-record-content" aria-label={activeTab === "transcript" ? "Calls" : activeTab}>
+        {editing ? <main className="lead-record-content"><LeadEditForm key={lead.id} lead={lead} appointment={managedBySquare ? null : linkedAppointment} mutate={mutate} onDone={() => setEditing(false)} /></main> : <main className="lead-record-content" aria-label={activeTab === "transcript" ? "Calls" : activeTab}>
           {activeTab === "overview" ? (
             <div className="lead-record-overview">
               <section className="lead-record-section">
                 <header><span className="lead-record-card-icon"><CalendarDays aria-hidden="true" /></span><h3>Appointment &amp; follow-up</h3></header>
                 {lead.appointmentStart ? <div className="lead-record-appointment"><CalendarDays aria-hidden="true" /><div><strong>{dateTime(lead.appointmentStart)}</strong><span>{humanizeLeadValue(linkedAppointment?.status ?? lead.appointmentStatus) || "Scheduled"}</span></div></div> : <p className="lead-record-missing">No appointment scheduled.</p>}
-                {linkedAppointment ? <label className="lead-record-appointment-status">Appointment status<select aria-label="Appointment status" value={linkedAppointment.status} onChange={(event) => void mutate({ action: "update_appointment_status", appointmentId: linkedAppointment.id, status: event.target.value }, "Appointment status updated in the calendar")}>
+                {managedBySquare ? <small>Manage this appointment in Square.</small> : linkedAppointment ? <label className="lead-record-appointment-status">Appointment status<select aria-label="Appointment status" value={linkedAppointment.status} onChange={(event) => void mutate({ action: "update_appointment_status", appointmentId: linkedAppointment.id, status: event.target.value }, "Appointment status updated in the calendar")}>
                   {["SCHEDULED", "CONFIRMED", "COMPLETED", "CANCELED", "NO_SHOW"].map(status => <option key={status} value={status}>{humanizeLeadValue(status)}</option>)}
                 </select></label> : null}
                 {primaryTask ? <div className="lead-record-followup"><div><span>Next task &middot; {shortDate(primaryTask.dueAt)}</span><strong>{primaryTask.title}</strong></div><button type="button" className="lead-record-secondary" onClick={() => setActiveTab("tasks")}>View task</button></div> : null}
@@ -850,11 +848,13 @@ export function LeadDetail({
               <section className="lead-record-section">
                 <header><span className="lead-record-card-icon"><UserRound aria-hidden="true" /></span><h3>Contact details</h3></header>
                 <dl className="lead-record-facts">
-                  <div><dt>Phone</dt><dd>{lead.phone ? <a href={`tel:${lead.phone}`}>{formatLeadPhone(lead.phone)}</a> : <span className="lead-record-missing">Not provided</span>}</dd></div>
-                  <div><dt>Email</dt><dd>{lead.email ? <a href={`mailto:${lead.email}`}>{lead.email}</a> : <span className="lead-record-missing">Not provided</span>}</dd></div>
+                  <div><dt>Phone</dt><dd>{phone ? <a href={`tel:${phone}`}>{formatLeadPhone(phone)}</a> : <span className="lead-record-missing">{contactFallback}</span>}</dd></div>
+                  <div><dt>Email</dt><dd>{email ? <a href={`mailto:${email}`}>{email}</a> : <span className="lead-record-missing">{contactFallback}</span>}</dd></div>
                   <div><dt>Address</dt><dd>{[lead.address, lead.city, lead.state, lead.zip].filter(Boolean).join(", ") || <span className="lead-record-missing">Not provided</span>}</dd></div>
                   <div><dt>Last contact</dt><dd>{lead.lastContactedAt ? dateTime(lead.lastContactedAt) : <span className="lead-record-missing">No contact recorded</span>}</dd></div>
                 </dl>
+                {square.error && <div role="alert">{square.error} <button type="button" className="lead-record-secondary" onClick={square.retry}>Try again</button></div>}
+                {square.contact && <small>Missing contact details are shown directly from Square.</small>}
               </section>
 
               <section className="lead-record-section">

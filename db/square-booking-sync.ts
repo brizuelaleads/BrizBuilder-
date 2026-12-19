@@ -156,9 +156,13 @@ async function processBooking(job: Row, access: Token) {
     if (booking.status === "CONFIRMED" && booking.customerId) {
       try {
         customer = bookingCustomer(await readSquareCustomer(token, booking.customerId), booking.customerId);
+        // A successful lookup may only return a phone or email. Distinguish
+        // an unnamed customer from a failed lookup awaiting a retry.
+        if (customer && !customer.name) customer.name = "Square customer";
       } catch (error) {
         // Preserve the appointment even when contact lookup is unavailable.
         retryCustomer = !(error instanceof SquareApiError && error.status === 404);
+        if (!retryCustomer) customer = { name: "Square customer", phone: null, email: null };
       }
     }
     await checked(db().rpc("save_square_booking", {
