@@ -1,32 +1,22 @@
-.panel {
-  display: grid;
-  min-width: 0;
-  gap: 13px;
-  padding: clamp(16px, 2vw, 24px);
-  border: 1px solid var(--crm-border);
-  border-radius: 14px;
-  background: var(--crm-surface);
-  color: var(--crm-text);
-  font-size: 13px;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
-.panel h3 { margin: 0 auto 0 0; font-size: 16px; }
-.panel p, .totals, .totals dd { margin: 0; }
-.panel small, .totals dt { font-size: 12px; color: var(--crm-muted); }
-.row, .panel label { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-.panel label { flex-wrap: nowrap; cursor: pointer; }
-.row, .preview { min-width: 0; }
-.panel select { max-width: 100%; padding: 8px; background: var(--crm-surface); border: 1px solid var(--crm-border); border-radius: 8px; }
-.panel a, .panel button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; min-height: 38px; }
-.panel button:disabled { opacity: .55; cursor: default; }
-.preview { display: grid; justify-items: start; gap: 10px; padding: 16px; background: var(--crm-canvas); border-radius: 10px; }
-.callout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; padding: 18px; background: var(--crm-canvas); border: 2px solid var(--crm-accent); border-radius: 12px; }
+/* Setup steps and notes inside the bookings card; its frame and figures come
+   from Payments.module.css. */
+.setup { display: grid; gap: 14px; padding: 20px 24px; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.setup p { margin: 0; }
+.setup small, .notes small { font-size: 12px; line-height: 18px; color: var(--crm-muted); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+:global(#crm-app) .badges { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; }
+.setup label { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+.setup select { max-width: 100%; padding: 8px; background: var(--crm-surface); border: 1px solid var(--crm-border); border-radius: 8px; }
+.setup :is(a, button) { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; min-height: 38px; }
+.setup button:disabled { opacity: .55; cursor: default; }
+.preview { display: grid; justify-items: start; gap: 10px; min-width: 0; padding: 16px; background: var(--crm-canvas); border-radius: 10px; }
+.notes { display: grid; gap: 4px; padding: 12px 24px; border-top: 1px solid var(--crm-line); font-size: 13px; line-height: 20px; color: var(--crm-muted); }
+.notes p { margin: 0; }
+.notes [role="alert"] { font-weight: 600; color: var(--crm-ink); }
+/* Needs a yes from the owner, so it stands out from the figures around it. */
+.callout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin: 16px 24px; padding: 18px; background: var(--crm-canvas); border: 2px solid var(--crm-accent); border-radius: 12px; color: var(--crm-ink); }
 .callout > div { flex: 1 1 260px; min-width: 0; }
 .callout strong { font-size: 17px; }
-.callout p { font-size: 15px; }
+.callout p { margin: 0; font-size: 15px; line-height: 24px; }
+.callout + dl { border-top: 1px solid var(--crm-line); }
 :global(#crm-app) .callout a { --btn-h: 46px; --btn-px: 22px; --btn-fs: 15px; }
-.totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); gap: 12px; }
-.totals div { border-inline-start: 2px solid var(--crm-border); padding-left: 12px; }
-.totals dd { font-weight: 700; font-size: 22px; font-variant-numeric: tabular-nums; }
-.panel [role="alert"] { font-weight: 600; }

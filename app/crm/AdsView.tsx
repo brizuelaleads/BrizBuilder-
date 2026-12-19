@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   ArrowRight,
   CalendarDays,
@@ -26,6 +26,7 @@ import type {
   CrmWebsiteDay,
 } from "../../db/crm";
 import { BookingResults, platformSpendNote } from "./BookingResults";
+import { PageSection, frame } from "./PageSections";
 import { RevenueOverview } from "./RevenueOverview";
 import { buildAdsMoney } from "../../lib/ads-money";
 import { buildBookingFunnel } from "../../lib/booking-funnel";
@@ -603,20 +604,6 @@ const NO_RESULTS: MetaResults = { bookings: 0, revenueCents: 0 };
 const returnOf = (revenueCents: number, spendCents: number) =>
   revenueCents > 0 && spendCents > 0 ? revenueCents / spendCents : null;
 
-/** One part of the tab: a question in plain words, then the cards that answer it. */
-function AdsSection({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section className={layout.section} aria-labelledby={id}>
-      <header className={layout.head}>
-        <h2 id={id}>{title}</h2>
-        <p>{description}</p>
-      </header>
-      {children}
-    </section>
-  );
-}
-
 export function AdsView({
   leads,
   appointments,
@@ -969,9 +956,9 @@ export function AdsView({
         </div>
       ) : null}
 
-      <div className={layout.page}>
-        <AdsSection title="Money" description="What came in, and what your ads cost.">
-          <div className={layout.split}>
+      <div className={`${frame.page} ${layout.page}`}>
+        <PageSection title="Money" description="What came in, and what your ads cost.">
+          <div className={frame.split}>
             <RevenueOverview data={money} rangeLabel={panelRangeLabel} spendNote={spendNote} />
             <section className={`crm-panel crm-ads-score ${layout.score}`} aria-label="Return on ad spend">
               <header>
@@ -1020,13 +1007,13 @@ export function AdsView({
               </div>
             </section>
           </div>
-        </AdsSection>
+        </PageSection>
 
-        <AdsSection
+        <PageSection
           title={takesBookings ? "Bookings" : "Results"}
           description={takesBookings ? "From a website visit to a confirmed appointment." : "From seeing an ad to becoming a customer."}
         >
-          <div className={layout.stack}>
+          <div className={frame.stack}>
             {bookingResults}
             <section className="crm-panel crm-ads-journey">
               <header>
@@ -1062,10 +1049,10 @@ export function AdsView({
               ) : null}
             </section>
           </div>
-        </AdsSection>
+        </PageSection>
 
-        <AdsSection title="Your ads" description="Which ones are working, and when.">
-          <div className={layout.stack}>
+        <PageSection title="Your ads" description="Which ones are working, and when.">
+          <div className={frame.stack}>
             <section className={`crm-panel crm-ads-campaigns ${layout.campaigns}`} aria-labelledby="crm-ads-campaigns-title">
               <header>
                 <div className="crm-dashboard-widget-heading">
@@ -1206,7 +1193,7 @@ export function AdsView({
                 </table>
               )}
             </section>
-            <div className={layout.split}>
+            <div className={frame.split}>
               <section className={`crm-panel crm-ads-trend ${layout.trend}`}>
                 <header>
                   <div className="crm-dashboard-widget-heading">
@@ -1235,7 +1222,9 @@ export function AdsView({
                     <strong>{adRevenueShare == null ? "—" : `${adRevenueShare}%`}</strong>
                     <small>
                       {adRevenueShare == null
-                        ? "No revenue in this range"
+                        ? allRevenueCents > 0
+                          ? "None traced to an ad yet"
+                          : "No revenue in this range"
                         : `${dollars(paid.revenueCents)} of ${dollars(allRevenueCents)}`}
                     </small>
                   </div>
@@ -1279,7 +1268,7 @@ export function AdsView({
               </section>
             </div>
           </div>
-        </AdsSection>
+        </PageSection>
       </div>
 
       {openCampaign ? (

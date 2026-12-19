@@ -1,5 +1,5 @@
-.panel { --won: #14804a; --booked: #3b6fd4; display: flex; flex-direction: column; }
-:global(#crm-app[data-theme="glass"]) .panel { --won: #2fa36b; --booked: #5b8def; }
+.panel { --won: #14804a; --booked: #3b6fd4; --invoiced: #b4690e; display: flex; flex-direction: column; }
+:global(#crm-app[data-theme="glass"]) .panel { --won: #2fa36b; --booked: #5b8def; --invoiced: #c98500; }
 
 /* Revenue − ad spend = left after ads. The signs are drawn on the dividers. */
 .sum { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto; margin: 0; border-bottom: 1px solid var(--crm-line); }
@@ -13,10 +13,11 @@
 :global(#crm-app[data-theme="glass"]) .sum dd.negative:not(.note) { color: #ff8a9b; }
 .sum .note { align-self: start; }
 .note { font-size: 12px; line-height: 17px; color: var(--crm-muted); overflow-wrap: anywhere; }
-.minus::before, .equals::before { position: absolute; top: 50%; left: 0; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--crm-line); border-radius: 999px; background: var(--crm-card); color: var(--crm-ink); font-size: 17px; line-height: 1; transform: translate(-50%, -50%); }
+.minus::before, .equals::before, .plus::before { position: absolute; top: 50%; left: 0; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--crm-line); border-radius: 999px; background: var(--crm-card); color: var(--crm-ink); font-size: 17px; line-height: 1; transform: translate(-50%, -50%); }
 .minus::before { content: "\2212" / ""; }
 .equals::before { content: "=" / ""; }
-:global(#crm-app[data-theme="glass"]) :is(.minus, .equals)::before { background: #1b1b1d; }
+.plus::before { content: "+" / ""; }
+:global(#crm-app[data-theme="glass"]) :is(.minus, .equals, .plus)::before { background: #1b1b1d; }
 
 .chart { position: relative; flex: 1; display: grid; grid-template-rows: auto minmax(120px, 1fr) auto; gap: 10px; padding: 18px 24px 16px; }
 .key { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font-size: 12px; line-height: 18px; color: var(--crm-muted); }
@@ -25,6 +26,7 @@
 .key i { width: 10px; height: 10px; border-radius: 3px; }
 .won { background: var(--won); }
 .booked { background: var(--booked); }
+.invoiced { background: var(--invoiced); }
 .bars { display: flex; align-items: stretch; border-bottom: 1px solid var(--crm-line); }
 .bars > span { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; min-width: 0; padding: 0 1px; cursor: crosshair; }
 .bars i { flex-shrink: 0; width: 100%; max-width: 24px; transition: opacity .12s ease; }
@@ -37,6 +39,21 @@
 .tip time, .tip strong { color: var(--crm-ink); font-weight: 600; }
 .foot { margin: 0; padding: 12px 24px 16px; border-top: 1px solid var(--crm-line); font-size: 12px; line-height: 18px; color: var(--crm-muted); }
 
+/* Payments reads the sum the other way: the total, then what it is made of. */
+.parts { grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr)); }
+.parts > div:not(.revenue) { padding-inline: 26px 14px; }
+.parts dd:not(.note) { font-size: 22px; }
+.parts dt { display: flex; align-items: center; gap: 7px; }
+.parts dt i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.parts .revenue { padding-right: 18px; }
+.parts .revenue dd:not(.note) { font-size: 40px; line-height: 48px; }
+.only { grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 901px) and (max-width: 1120px) {
+  .parts .revenue dd:not(.note) { font-size: 32px; line-height: 40px; }
+  .parts > div:not(.revenue) { padding-inline: 22px 8px; }
+  .parts dd:not(.note) { font-size: 20px; }
+}
+
 @container (max-width: 620px) {
   .sum { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(6, auto); }
   .sum > .revenue { grid-column: 1 / -1; padding: 20px; }
@@ -46,5 +63,12 @@
   .sum .revenue dd:not(.note) { font-size: 42px; line-height: 48px; }
   .sum dd:not(.note) { font-size: 24px; line-height: 32px; }
   .chart, .foot { padding-inline: 20px; }
+  /* One line per source, since three figures no longer fit side by side. */
+  .parts { display: block; }
+  .parts > div:not(.revenue) { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; padding: 12px 20px; border-left: 0; border-top: 1px solid var(--crm-line); }
+  .parts > div:not(.revenue) dt { grid-column: 1; }
+  .parts > div:not(.revenue) dd:not(.note) { grid-column: 2; grid-row: 1 / 3; font-size: 20px; line-height: 28px; }
+  .parts > div:not(.revenue) .note { grid-column: 1; grid-row: 2; padding-left: 17px; }
+  .parts > div:not(.revenue)::before { content: none; }
 }
 @media (prefers-reduced-motion: reduce) { .bars i { transition: none; } }

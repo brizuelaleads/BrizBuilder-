@@ -1,0 +1,25 @@
+/* The frame the Ads and Payments tabs share: named sections on one grid.
+   Wherever two cards share a row, the split is the same two thirds and one
+   third, so edges line up from one section to the next. Sections measure
+   themselves, not the window, since the sidebar takes a share of it. */
+.page { display: grid; gap: 40px; min-width: 0; }
+.section { container-type: inline-size; min-width: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0 0 14px; }
+.page .head h2 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 650; letter-spacing: -.02em; color: var(--crm-ink); }
+.page .head p { margin: 0; font-size: 14px; line-height: 22px; color: var(--crm-muted); }
+.action { display: flex; flex-wrap: wrap; align-items: center; align-self: center; gap: 8px; margin-left: auto; }
+.stack { display: grid; gap: 16px; min-width: 0; }
+.stack > * { min-width: 0; margin: 0; }
+.split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.split > * { min-width: 0; margin: 0; }
+/* An empty card says so without a box inside the box. */
+:global(#crm-app) .page :global(.crm-panel) > :global(.crm-empty) { min-height: 0; padding: 32px 24px; border: 0; background: none; box-shadow: none; }
+@container (max-width: 900px) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 560px) {
+  .action { width: 100%; margin: 8px 0 0; }
+}
+@media (max-width: 640px) {
+  .page { gap: 32px; }
+}

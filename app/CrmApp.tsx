@@ -673,6 +673,9 @@ export function CrmApp({
       effectiveSelectedClientId === "all" ||
       appointment.clientId === effectiveSelectedClientId,
   );
+  // Money counts every booking. The list above leaves Square's out everywhere
+  // but the calendar, because they cannot be edited here.
+  const allBookings = data.appointments.concat(data.squareAppointments ?? []);
   const canEditAppointments = data.viewer.permissions.includes("appointments.write");
   const filteredPhoneCalls = data.phoneCalls.filter(
     (call) =>
@@ -960,7 +963,7 @@ export function CrmApp({
                 : view === "team"
                   ? `${data.team.length} ${data.team.length === 1 ? "team member" : "team members"}`
                   : null;
-  const showRangeFilter = ["dashboard", "leads", "calls", "ads"].includes(
+  const showRangeFilter = ["dashboard", "leads", "calls", "ads", "payments"].includes(
     view,
   );
   // Glass brings its own accent unless the tenant chose a brand colour.
@@ -1547,7 +1550,7 @@ export function CrmApp({
         {view === "ads" && (
           <AdsView
             leads={filteredLeads}
-            appointments={filteredAppointments}
+            appointments={allBookings.filter((item) => effectiveSelectedClientId === "all" || item.clientId === effectiveSelectedClientId)}
             generatedAt={data.generatedAt}
             metaAdInsights={filteredMetaAdInsights}
             providerConnections={filteredProviderConnections}
@@ -1636,6 +1639,9 @@ export function CrmApp({
             viewerRole={data.viewer.role}
             isAgency={data.viewer.isAgency}
             organizationName={data.organization.name}
+            leads={data.leads}
+            appointments={allBookings}
+            range={range}
             mutate={mutate}
           />
         ))}

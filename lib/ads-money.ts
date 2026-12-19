@@ -1,20 +1,39 @@
-// The Revenue card on the Ads tab: everything the business earned in the
-// range, from ads or not, against what it spent on ads.
+// The Revenue cards on the Ads and Payments tabs: everything the business
+// earned in the range, from ads or not, against what it spent on ads.
 //
-// Revenue has two sources that must never count the same sale twice:
+// Revenue has three sources that must never count the same sale twice:
 //
-//   won jobs          the final revenue on leads marked won
+//   paid invoices     what a customer paid on a Square invoice (Payments only:
+//                     invoices are shown to owners and managers, not on Ads)
+//   won jobs          the final revenue on leads marked won, less anything the
+//                     customer already paid for by invoice since the lead came in
 //   online bookings   the service price of confirmed Square bookings whose own
-//                     lead has not already been counted as a won job
+//                     lead has not already been counted as a won job, less the
+//                     same
 //
 // Nothing is estimated. With nothing to add up, a figure is null, not zero.
 
 const DAY_MS = 86_400_000;
 
-export type MoneyLead = { id: string; status: string; finalRevenueCents: number; createdAt: string };
+export type MoneyLead = {
+  id: string;
+  contactId?: string | null;
+  status: string;
+  finalRevenueCents: number;
+  createdAt: string;
+};
+export type MoneyInvoice = {
+  /** The contact billed. */
+  recipientId: string | null;
+  status: string;
+  paidCents: number;
+  paidAt: string | null;
+  createdAt: string;
+};
 export type MoneyAppointment = {
   source?: string;
   leadId: string | null;
+  contactId?: string | null;
   status: string;
   bookedAt?: string;
   valueCents?: number | null;
@@ -25,12 +44,15 @@ export type MoneyPoint = {
   /** First and last day covered, as ISO dates. The same day unless by week. */
   from: string;
   to: string;
+  invoicedCents: number;
   wonCents: number;
   bookedCents: number;
   spendCents: number;
 };
 
 export type AdsMoney = {
+  invoicedCents: number;
+  paidInvoices: number;
   wonCents: number;
   wonJobs: number;
   bookedCents: number;
@@ -53,6 +75,7 @@ function dayOf(value: string | undefined) {
 const isoDay = (day: number) => new Date(day * DAY_MS).toISOString().slice(0, 10);
 
 export function buildAdsMoney(input: {
+  invoices?: MoneyInvoice[];
   leads: MoneyLead[];
   appointments: MoneyAppointment[];
   spend: MoneySpend[];
@@ -70,6 +93,7 @@ export function buildAdsMoney(input: {
   const points: MoneyPoint[] = Array.from({ length: Math.ceil(days / size) }, (_, index) => ({
     from: isoDay(start + index * size),
     to: isoDay(Math.min(end, start + (index + 1) * size - 1)),
+    invoicedCents: 0,
     wonCents: 0,
     bookedCents: 0,
     spendCents: 0,
@@ -77,6 +101,35 @@ export function buildAdsMoney(input: {
   const pointFor = (value: string | undefined) => {
     const day = dayOf(value);
     return day == null || day < start || day > end ? null : points[Math.floor((day - start) / size)];
+  };
+
+  let invoicedCents = 0;
+  let paidInvoices = 0;
+  // What each customer paid by invoice, not yet matched to a job or booking.
+  const paidBy = new Map<string, { billedAt: number; leftCents: number }[]>();
+  for (const invoice of input.invoices ?? []) {
+    if (invoice.status !== "paid" || !invoice.paidAt || invoice.paidCents <= 0) continue;
+    if (invoice.recipientId) {
+      const list = paidBy.get(invoice.recipientId) ?? [];
+      list.push({ billedAt: Date.parse(invoice.createdAt), leftCents: invoice.paidCents });
+      paidBy.set(invoice.recipientId, list);
+    }
+    const point = pointFor(invoice.paidAt);
+    if (!point) continue;
+    invoicedCents += invoice.paidCents;
+    paidInvoices += 1;
+    point.invoicedCents += invoice.paidCents;
+  }
+  // The part of a sale its customer has not already paid for by invoice.
+  const notInvoiced = (cents: number, contactId: string | null | undefined, since: string | undefined) => {
+    let rest = cents;
+    for (const paid of (contactId && paidBy.get(contactId)) || []) {
+      if (!since || paid.billedAt < Date.parse(since)) continue;
+      const used = Math.min(rest, paid.leftCents);
+      paid.leftCents -= used;
+      rest -= used;
+    }
+    return rest;
   };
 
   let wonCents = 0;
@@ -87,9 +140,11 @@ export function buildAdsMoney(input: {
     const point = pointFor(lead.createdAt);
     if (!point) continue;
     countedLeads.add(lead.id);
-    wonCents += lead.finalRevenueCents;
+    const cents = notInvoiced(lead.finalRevenueCents, lead.contactId, lead.createdAt);
+    if (!cents) continue;
+    wonCents += cents;
     wonJobs += 1;
-    point.wonCents += lead.finalRevenueCents;
+    point.wonCents += cents;
   }
 
   let bookedCents = 0;
@@ -104,9 +159,11 @@ export function buildAdsMoney(input: {
       unpricedBookings += 1;
       continue;
     }
-    bookedCents += appointment.valueCents;
+    const cents = notInvoiced(appointment.valueCents, appointment.contactId, appointment.bookedAt);
+    if (!cents && appointment.valueCents > 0) continue;
+    bookedCents += cents;
     bookings += 1;
-    point.bookedCents += appointment.valueCents;
+    point.bookedCents += cents;
   }
 
   let spendCents = 0;
@@ -117,9 +174,11 @@ export function buildAdsMoney(input: {
     point.spendCents += row.cents;
   }
 
-  const revenueCents = wonJobs || bookings ? wonCents + bookedCents : null;
+  const revenueCents = paidInvoices || wonJobs || bookings ? invoicedCents + wonCents + bookedCents : null;
   const knownSpend = input.spendKnown ? spendCents : null;
   return {
+    invoicedCents,
+    paidInvoices,
     wonCents,
     wonJobs,
     bookedCents,

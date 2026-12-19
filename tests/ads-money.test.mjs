@@ -57,3 +57,52 @@ test("long ranges group into weeks without losing a day", () => {
   assert.equal(money.points.at(-1).to, "2026-12-19");
   assert.equal(money.points.reduce((sum, p) => sum + p.wonCents, 0), 40_000);
 });
+
+const invoice = (over = {}) => ({ recipientId: "c1", status: "paid", paidCents: 20_000, paidAt: "2026-12-15T15:00:00Z", createdAt: "2026-12-12T15:00:00Z", ...over });
+
+test("a paid invoice replaces the won job it was for, and is dated when it was paid", () => {
+  const money = buildAdsMoney({ ...base, leads: [won({ contactId: "c1" })], invoices: [invoice()] });
+  assert.equal(money.revenueCents, 20_000);
+  assert.equal(money.invoicedCents, 20_000);
+  assert.equal(money.wonJobs, 0);
+  assert.equal(money.points.find((p) => p.invoicedCents)?.from, "2026-12-15");
+});
+
+test("a deposit by invoice leaves the rest of the job counted, not all of it twice", () => {
+  const money = buildAdsMoney({ ...base, leads: [won({ contactId: "c1" })], invoices: [invoice({ paidCents: 5_000 })] });
+  assert.equal(money.invoicedCents, 5_000);
+  assert.equal(money.wonCents, 15_000);
+  assert.equal(money.revenueCents, 20_000);
+});
+
+test("invoices to someone else, or from before the job, do not touch it", () => {
+  const money = buildAdsMoney({
+    ...base,
+    leads: [won({ contactId: "c1" })],
+    invoices: [invoice({ recipientId: "c2" }), invoice({ createdAt: "2026-12-01T15:00:00Z", paidAt: "2026-12-02T15:00:00Z" })],
+  });
+  assert.equal(money.revenueCents, 60_000);
+  assert.equal(money.paidInvoices, 2);
+});
+
+test("a booking paid by invoice counts once, and one payment covers one sale", () => {
+  const money = buildAdsMoney({
+    ...base,
+    appointments: [booking({ contactId: "c1" }), booking({ contactId: "c1", bookedAt: "2026-12-11T16:00:00Z" })],
+    invoices: [invoice({ paidCents: 9_000 })],
+  });
+  assert.equal(money.bookings, 1);
+  assert.equal(money.revenueCents, 18_000);
+});
+
+test("unpaid, canceled and out-of-range invoices are not revenue", () => {
+  const money = buildAdsMoney({
+    ...base,
+    invoices: [
+      invoice({ status: "unpaid", paidCents: 0, paidAt: null }),
+      invoice({ status: "canceled" }),
+      invoice({ paidAt: "2026-10-01T15:00:00Z", createdAt: "2026-09-20T15:00:00Z" }),
+    ],
+  });
+  assert.equal(money.revenueCents, null);
+});

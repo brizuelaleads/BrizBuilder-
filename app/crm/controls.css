@@ -2837,3 +2837,7 @@
   #crm-app .gbw-alerts li > div { flex: 1 1 calc(100% - 40px); }
   #crm-app .gbw-alerts li > :is(a, button) { margin-left: 30px; }
 }
+/* Stripe's own loading and error lines, at body size like the cards around them. */
+#crm-app .crm-payments-view :is(.crm-stripe-embedded-loading, .crm-stripe-embedded-error) { margin: 0; border-radius: 8px; }
+#crm-app .crm-payments-view :is(.crm-stripe-embedded-loading, .crm-stripe-embedded-error) strong { font-size: 14px; line-height: 20px; }
+#crm-app .crm-payments-view :is(.crm-stripe-embedded-loading, .crm-stripe-embedded-error) p { font-size: 13px; line-height: 20px; }
