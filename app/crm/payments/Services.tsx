@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch as fetch } from "../../workspace-fetch";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, Pencil, Search } from "lucide-react";
@@ -100,7 +101,7 @@ export function Services({ data, clientId, connectHref, close }: {
       if (!response.ok || body.service?.id !== item.id)
         throw new Error(body.error || "Reload services to confirm the change in Square.");
       setItems(previous => previous.map(entry => entry.id === item.id ? body.service : entry));
-      setMessage("Saved " + body.service.name + " in Square.");
+      setMessage("Saved " + body.service.name + (body.demo ? " in this demo." : " in Square."));
       select(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Reload services to check the change.");

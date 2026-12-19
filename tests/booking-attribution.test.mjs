@@ -100,6 +100,38 @@ test("the standalone demo is owner-gated and receives no production workspace or
   const route = source("page.tsx");
   assert.match(route, /if \(!user\) return .*SignInPanel/);
   assert.match(route, /!viewer \|\| viewer.clientId \|\| !\["LB_OWNER", "AGENCY_OWNER", "SUPER_ADMIN"\].includes\(viewer.role\)/);
-  assert.match(route, /return <StudioDemo now=\{requestTime\(\)\} \/>/);
+  assert.ok(route.includes("<StudioDemo now={requestTime()} permissions={fullAccessPermissions} />"));
+  assert.ok(source("StudioDemo.tsx").includes("<CrmApp initialData={session.initial}"));
   assert.doesNotMatch(source("StudioDemo.tsx") + source("studio.ts"), /fetch\(|mutate=|\/api\//);
+});
+
+import { createSession } from "../app/dashboard/demo/session.ts";
+import { mountDemo, workspaceFetch } from "../app/workspace-fetch.ts";
+
+test("the full demo simulates changes across tabs, blocks live actions and resets per visit", async () => {
+  const now = Date.now();
+  const session = createSession(now, []);
+  const unmount = mountDemo(session.request);
+  const post = (url, body) => workspaceFetch(url, {method:"POST",body:JSON.stringify(body)});
+  const read = async url => (await workspaceFetch(url)).json();
+  try {
+    const {tasks, leads, contacts, squareAppointments} = session.initial;
+    assert.ok(leads.length > 6 && contacts.length === leads.length);
+    assert.equal(squareAppointments.length, 6);
+    await post("/api/crm", {action:"toggle_task", taskId:tasks[0].id});
+    await post("/api/crm", {action:"move_lead", leadId:leads[6].id, stageId:"won"});
+    const current = (await read("/api/crm")).data;
+    assert.equal(current.tasks[0].status, "COMPLETED");
+    assert.equal(current.leads[6].stageName,"Won");
+    const service = (await read("/api/square?view=services")).services[0];
+    await post("/api/square", {action:"save_service",id:service.id,variationId:service.variations[0].id, name:"Test trim"});
+    assert.equal((await read("/api/square?view=services")).services[0].name, "Test trim");
+    await post("/api/square", {action:"create_invoice",invoice:{title:"Trim",send:false,lineItems:[{name:"Trim",unitPrice:"30",quantity:2}]}});
+    assert.equal((await read("/api/square")).data.invoices[0].amountCents,6000);
+    assert.equal((await post("/api/crm",{action:"change_own_password"})).status,403);
+    assert.equal((await post("/api/social",{action:"meta_connect"})).status,403);
+    assert.equal((await post("/api/integrations/stripe/account-session",{})).status,403);
+    assert.deepEqual(createSession(now,[]).initial,session.initial);
+    assert.equal(session.initial.tasks[0].status,"OPEN");
+  } finally { unmount(); }
 });

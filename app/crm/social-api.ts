@@ -1,3 +1,4 @@
+import { workspaceFetch as fetch } from "../workspace-fetch";
 export async function socialData<T>(response: Response): Promise<T> {
   const payload = await response.json().catch(() => null) as { data?: T; error?: string } | null;
   if (!response.ok || !payload?.data) throw new Error(payload?.error ?? "Social is temporarily unavailable.");

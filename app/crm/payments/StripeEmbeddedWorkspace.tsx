@@ -1,9 +1,10 @@
 "use client";
+import { workspaceFetch as fetch } from "../../workspace-fetch";
 
 import {
   loadConnectAndInitialize,
   type StripeConnectInstance,
-} from "@stripe/connect-js";
+} from "@stripe/connect-js/pure";
 import {
   ConnectAccountManagement,
   ConnectAccountOnboarding,

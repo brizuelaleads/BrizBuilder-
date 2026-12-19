@@ -1,3 +1,4 @@
+import { fullAccessPermissions } from "../../../db/crm";
 import { cache } from "react";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { SignInPanel } from "../../auth/SignInPanel";
@@ -23,5 +24,5 @@ export default async function DemoPage() {
   if (!viewer || viewer.clientId || !["LB_OWNER", "AGENCY_OWNER", "SUPER_ADMIN"].includes(viewer.role))
     return <main><p>This demo is available to agency owners.</p><a href="/dashboard">Back to dashboard</a></main>;
   // Never supply real workspace data or mutation handlers to the demo.
-  return <StudioDemo now={requestTime()} />;
+  return <StudioDemo now={requestTime()} permissions={fullAccessPermissions} />;
 }

@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch as fetch } from "./workspace-fetch";
 
 import {
   type ReactNode,
@@ -376,7 +377,7 @@ export function CrmApp({
     () => "dashboard",
   );
   const [selectedClientId, setSelectedClientId] = useState(
-    initialData.viewer.clientId ??
+    initialData.demoData ? initialData.clients[0].id : initialData.viewer.clientId ??
       (initialData.viewer.canViewAllClients
         ? "all"
         : initialData.clients[0]?.id ?? ""),
@@ -827,6 +828,7 @@ export function CrmApp({
   }
 
   async function changeOwnPassword() {
+    if (data.demoData) return setError("Password changes are disabled in the demo.");
     const password = window.prompt(
       "Choose a new password for your own account (at least 12 characters):",
     );
@@ -979,6 +981,13 @@ export function CrmApp({
     // shared light component system without duplicating per-view rules.
     <div
       id="crm-app"
+      onClickCapture={data.demoData ? event => {
+        const link = (event.target as Element).closest("a");
+        if (link && !link.hasAttribute("data-exit-demo") && !link.href.startsWith("blob:")) {
+          event.preventDefault();
+          setError("External links and integrations are disabled in the demo.");
+        }
+      } : undefined}
       className={`crm-shell crm-design-system crm-shell-view-${view}`}
       data-ui="light"
       data-theme={theme === "glass" ? "glass" : undefined}
@@ -1020,7 +1029,13 @@ export function CrmApp({
           </button>
         </div>
         <div className="crm-org-switcher" ref={switcherRef}>
-          {data.viewer.isAgency ? (
+          {data.demoData ? (
+            <button type="button" className="crm-org-card crm-org-card-button" onClick={() => window.location.assign("/dashboard")}>
+              <BusinessMark name={workspaceName} logoUrl={null} />
+              <div><strong>{workspaceName}</strong><small>Exit demo</small></div>
+              <LogOut size={16} />
+            </button>
+          ) : data.viewer.isAgency ? (
             <>
               <button
                 type="button"
@@ -1183,11 +1198,11 @@ export function CrmApp({
               <KeyRound aria-hidden="true" />
             </button>
             {/* POST so a prefetch or stray link can never sign someone out. */}
-            <form method="post" action={signOutPath}>
+            {!data.demoData && <form method="post" action={signOutPath}>
               <button type="submit" aria-label="Sign out" title="Sign out">
                 <LogOut aria-hidden="true" />
               </button>
-            </form>
+            </form>}
           </div>
         </div>
       </aside>
@@ -1200,6 +1215,10 @@ export function CrmApp({
       ) : null}
 
       <main className={`crm-main crm-main-dashboard crm-main-${view}`}>
+        {data.demoData && <div style={{display:"flex",alignItems:"center",gap:10,padding:"7px 14px",background:"#e9edff",color:"#273c80",fontSize:12,borderRadius:8,marginBottom:8}}>
+          <strong>Demo</strong><span style={{flex:1}}>Simulated actions only. Refresh to reset.</span>
+          <a href="/dashboard" data-exit-demo="" style={{color:"inherit",fontWeight:600}}>Exit demo</a>
+        </div>}
         <header className={`crm-topbar crm-topbar-${view}`}>
           <div className="crm-topbar-title">
             <button
@@ -1547,6 +1566,7 @@ export function CrmApp({
         {view === "reports" && (
           <ReportsView
             leads={workspaceLeads}
+            demo={data.demoData}
             clients={filteredClients}
             metaAdInsights={data.metaAdInsights.filter((insight) => effectiveSelectedClientId === "all" || insight.clientId === effectiveSelectedClientId)}
             appointments={filteredAppointments}
@@ -2001,7 +2021,7 @@ export function CrmApp({
             <Check />
           </span>
           <div className="crm-toast-body">
-            <p className="crm-toast-title">{toast}</p>
+            <p className="crm-toast-title">{data.demoData ? "Demo · " : ""}{toast}</p>
           </div>
           <div className="crm-toast-actions">
             <button

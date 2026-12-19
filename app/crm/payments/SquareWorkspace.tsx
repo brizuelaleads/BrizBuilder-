@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch as fetch } from "../../workspace-fetch";
 
 import {
   useCallback,
@@ -228,7 +229,7 @@ export function SquareWorkspace({
         };
         if (!response.ok) throw new Error(body.error ?? "That did not work. Try again.");
         if (body.data) setData(body.data);
-        setNotice(done);
+        setNotice("demo" in body && body.demo ? "Demo · " + done : done);
         return true;
       } catch (reason) {
         setError(reason instanceof Error ? reason.message : "That did not work. Try again.");

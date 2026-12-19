@@ -394,6 +394,11 @@ test("Phase 1 CRM authentication, tenant isolation, imports, custom data, compan
     const adminResponse = await mf.dispatchFetch("http://crm.test/api/crm", { headers: authHeaders() });
     assert.equal(adminResponse.status, 200);
     const adminBody = await adminResponse.json();
+    const demoResponse = await mf.dispatchFetch("http://crm.test/dashboard/demo", { headers: authHeaders() });
+    assert.equal(demoResponse.status, 200);
+    const html = await demoResponse.text();
+    assert.ok(html.includes("Exit demo") && html.includes("crm-nav-item"), "owners see the full demo workspace");
+    assert.ok(!html.includes(adminEmail), "the demo does not serialize the real account");
     assert.equal(adminBody.data.organization.name, "LB Marketing");
     assert.equal(adminBody.data.viewer.role, "LB_OWNER");
     assert.equal(adminBody.data.demoData, false, "production bootstrap does not inject demo customer data");

@@ -256,6 +256,7 @@ function readNotes(key: string) {
 }
 
 export function ReportsView({
+  demo = false,
   leads,
   clients,
   metaAdInsights,
@@ -264,6 +265,7 @@ export function ReportsView({
   selectedClientId,
   organizationName,
 }: {
+  demo?: boolean;
   leads: CrmLead[];
   clients: CrmClient[];
   metaAdInsights: CrmMetaAdInsight[];
@@ -272,7 +274,7 @@ export function ReportsView({
   selectedClientId: string;
   organizationName: string;
 }) {
-  const [kind, setKind] = useState<PeriodKind>("last-month");
+  const [kind, setKind] = useState<PeriodKind>(demo ? "this-month" : "last-month");
   const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
   // Read the clock once: a report should not change under the reader.
   const [now] = useState(() => new Date());
@@ -294,13 +296,13 @@ export function ReportsView({
   // Notes for this business and period, kept in this browser so a half-written
   // report survives a reload. They print with the report.
   const notesKey = `brizbuilder:report-notes:${selectedClientId}:${kind}:${dayKey(current.start)}`;
-  const stored = useSyncExternalStore(subscribeNotes, () => readNotes(notesKey), () => "");
+  const stored = useSyncExternalStore(subscribeNotes, () => demo ? "" : readNotes(notesKey), () => "");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const notes = drafts[notesKey] ?? stored;
   const saveNotes = (value: string) => {
     setDrafts((existing) => ({ ...existing, [notesKey]: value }));
     try {
-      window.localStorage.setItem(notesKey, value);
+      if (!demo) window.localStorage.setItem(notesKey, value);
     } catch {
       // Storage unavailable: the notes still print from this page.
     }
