@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   ArrowRight,
   CalendarDays,
   CircleCheck,
   CircleMinus,
-  Eye,
   Layers,
   Megaphone,
   PlugZap,
@@ -32,8 +31,6 @@ import {
   type AdsReportCampaign,
 } from "../../lib/meta-ads-report";
 import { DAY_MS, timestamp } from "./dashboard-charts";
-import { buildAdsExample } from "../../lib/ads-example";
-import exampleStyles from "./AdsExample.module.css";
 import { Badge, EmptyState } from "./ui";
 
 // The URL parameters an ad must carry for a click to be traceable. Written out
@@ -574,85 +571,7 @@ function CampaignDrawer({
   );
 }
 
-/** Stays on screen while the example is open, just below the app's own top bar. */
-function ExampleBanner({ onClose }: { onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // The top bar's height depends on the theme, the screen and its wrapping.
-    const topbar = document.querySelector<HTMLElement>(".crm-topbar");
-    if (!topbar) return;
-    const place = () => {
-      const offset = parseFloat(getComputedStyle(topbar).top) || 0;
-      if (ref.current) ref.current.style.top = `${offset + topbar.offsetHeight + 8}px`;
-    };
-    place();
-    const observer = new ResizeObserver(place);
-    observer.observe(topbar);
-    return () => observer.disconnect();
-  }, []);
-  return (
-    <div ref={ref} className={`${exampleStyles.bar} ${exampleStyles.example}`} role="status">
-      <Eye aria-hidden="true" />
-      <p>
-        <strong>Example only</strong>
-        <span>These are made-up numbers, not your results.</span>
-      </p>
-      <button type="button" className="crm-button-primary" onClick={onClose}>
-        Back to real numbers
-      </button>
-    </div>
-  );
-}
-
-type AdsViewProps = Omit<Parameters<typeof AdsTab>[0], "isExample" | "onToggleExample">;
-
-/** The Ads tab, or the same tab filled with clearly marked example numbers. */
-export function AdsView(props: AdsViewProps) {
-  const [example, setExample] = useState<{
-    clientId: string;
-    data: ReturnType<typeof buildAdsExample>;
-  } | null>(null);
-  // Switching business always lands back on that business's own numbers.
-  if (!example || example.clientId !== props.selectedClientId)
-    return (
-      <AdsTab
-        {...props}
-        key="real"
-        onToggleExample={() =>
-          setExample({ clientId: props.selectedClientId, data: buildAdsExample(Date.now()) })
-        }
-      />
-    );
-  const { data } = example;
-  return (
-    <AdsTab
-      key="example"
-      isExample
-      onToggleExample={() => setExample(null)}
-      leads={data.leads}
-      appointments={data.appointments}
-      metaAdInsights={data.insights}
-      websiteDays={data.websiteDays}
-      adSpendEntries={[]}
-      metaBookingSharing={[{ clientId: "example", enabled: true }]}
-      providerConnections={[
-        { provider: "meta_ads", isActive: true, isLinked: true, currency: "USD" } as CrmProviderConnection,
-      ]}
-      metaAdsBackfills={[]}
-      clients={[{ id: "example", monthlyAdBudgetCents: data.monthlyAdBudgetCents } as CrmClient]}
-      selectedClientId="example"
-      range="30"
-      generatedAt={data.generatedAt}
-      onOpenLead={() => {}}
-      onOpenConnections={props.onOpenConnections}
-      // Nothing in the example can be saved.
-      canManage={false}
-      mutate={async () => undefined}
-    />
-  );
-}
-
-function AdsTab({
+export function AdsView({
   leads,
   appointments,
   metaAdInsights,
@@ -670,8 +589,6 @@ function AdsTab({
   canManage = false,
   mutate,
   onOpenWebsites,
-  isExample = false,
-  onToggleExample,
 }: {
   leads: CrmLead[];
   appointments: CrmAppointment[];
@@ -690,8 +607,6 @@ function AdsTab({
   canManage?: boolean;
   mutate?: (payload: Record<string, unknown>, success: string) => Promise<unknown>;
   onOpenWebsites?: () => void;
-  isExample?: boolean;
-  onToggleExample: () => void;
 }) {
   const [openCampaignId, setOpenCampaignId] = useState<string | null>(null);
   const [backfillDismissed, setBackfillDismissed] = useState(false);
@@ -841,21 +756,6 @@ function AdsTab({
     </section>
   );
 
-  const exampleBar = isExample ? (
-    <ExampleBanner onClose={onToggleExample} />
-  ) : (
-    <div className={exampleStyles.bar}>
-      <Eye aria-hidden="true" />
-      <p>
-        <strong>See this tab filled in</strong>
-        Look at the full Ads tab with example numbers. No connection needed.
-      </p>
-      <button type="button" className="crm-button-primary" onClick={onToggleExample}>
-        See an example
-      </button>
-    </div>
-  );
-
   // Businesses that take appointments get the booking results, whether or
   // not a Meta ad account is connected.
   const takesBookings = appointments.length > 0 || websiteDays.length > 0;
@@ -886,7 +786,6 @@ function AdsTab({
     return (
       <div className="crm-view crm-dashboard-view crm-ads-view">
         {heading}
-        {exampleBar}
         {bookingResults}
         <EmptyState
           title="Meta Ads is not connected"
@@ -905,7 +804,6 @@ function AdsTab({
     return (
       <div className="crm-view crm-dashboard-view crm-ads-view">
         {heading}
-        {exampleBar}
         {bookingResults}
         <EmptyState
           title="Connected, no spend yet"
@@ -929,7 +827,6 @@ function AdsTab({
   return (
     <div className="crm-view crm-dashboard-view crm-ads-view">
       {heading}
-      {isExample ? exampleBar : null}
 
       {/* Status notes sit as slim bars above the report, not blocks in it. */}
       {report.disconnected ? (
