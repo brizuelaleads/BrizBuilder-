@@ -1,4 +1,6 @@
-﻿import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { studio, studioData } from "../app/dashboard/demo/studio.ts";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
 import { attributeBookings, captureBookingTouch } from "../lib/booking-attribution.ts";
@@ -75,4 +77,29 @@ test("browser tracker keeps the original click across reloads and Google returns
   assert.equal(visit("",at+31*day).bbBookingTouch().click,undefined);
   returned.bbClearBookingTouch();
   assert.equal(storage.size,0);
+});
+
+test("Val's Studio stays isolated and exercises all six journeys throughout the week", () => {
+  for (let i = 0; i < 7; i++) {
+    const now = at + i * day;
+    const { appointments, leads, insights, square } = studioData(now);
+    const rows = attributeBookings(appointments, leads, insights, studio, iso(now - 30 * day), now);
+    assert.equal(rows.length, 6);
+    assert.deepEqual(Object.fromEntries(rows.map(r => [r.booking.contactName.split(" ")[0], r.credit])), {
+      Jessica: "Tracked", Maria: "Tracked", Ashley: "Expired", Jennifer: "Unknown", Sarah: "No credit", Emily: "Tracked",
+    });
+    assert.equal(rows.reduce((sum, r) => sum + r.booking.valueCents, 0), 86000);
+    assert.equal(insights.reduce((sum, r) => sum + r.schedules, 0), 4);
+    assert.equal(square.canInvoice || square.canEditServices || square.canConnect, false);
+    assert.deepEqual(attributeBookings(appointments, leads, insights, "other", null, now), []);
+  }
+});
+
+test("the standalone demo is owner-gated and receives no production workspace or mutation handler", () => {
+  const source = file => readFileSync(new URL("../app/dashboard/demo/" + file, import.meta.url), "utf8");
+  const route = source("page.tsx");
+  assert.match(route, /if \(!user\) return .*SignInPanel/);
+  assert.match(route, /!viewer \|\| viewer.clientId \|\| !\["LB_OWNER", "AGENCY_OWNER", "SUPER_ADMIN"\].includes\(viewer.role\)/);
+  assert.match(route, /return <StudioDemo now=\{requestTime\(\)\} \/>/);
+  assert.doesNotMatch(source("StudioDemo.tsx") + source("studio.ts"), /fetch\(|mutate=|\/api\//);
 });

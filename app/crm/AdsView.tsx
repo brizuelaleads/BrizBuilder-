@@ -614,6 +614,7 @@ const returnOf = (revenueCents: number, spendCents: number) =>
   revenueCents > 0 && spendCents > 0 ? revenueCents / spendCents : null;
 
 export function AdsView({
+  initialAttribution = false,
   attributionLeads,
   attributionInsights,
   leads,
@@ -634,14 +635,15 @@ export function AdsView({
   mutate,
   onOpenWebsites,
 }: {
+  initialAttribution?: boolean;
   attributionLeads?: CrmLead[];
   attributionInsights?: CrmMetaAdInsight[];
   leads: CrmLead[];
   appointments: CrmAppointment[];
   metaAdInsights: CrmMetaAdInsight[];
-  providerConnections: CrmProviderConnection[];
+  providerConnections: Pick<CrmProviderConnection, "provider" | "isActive" | "isLinked" | "currency">[];
   metaAdsBackfills: CrmMetaAdsBackfill[];
-  clients: CrmClient[];
+  clients: Pick<CrmClient, "monthlyAdBudgetCents">[];
   selectedClientId: string;
   range: string;
   generatedAt: string;
@@ -654,7 +656,7 @@ export function AdsView({
   mutate?: (payload: Record<string, unknown>, success: string) => Promise<unknown>;
   onOpenWebsites?: () => void;
 }) {
-  const [attributionOpen, setAttributionOpen] = useState(false);
+  const [attributionOpen, setAttributionOpen] = useState(initialAttribution);
   const [selection, setSelection] = useState<{ clientId: string; campaignId: string } | null>(null);
   const openCampaignId = selection?.clientId === selectedClientId ? selection.campaignId : null;
   const [backfillDismissed, setBackfillDismissed] = useState(false);

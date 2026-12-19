@@ -1,0 +1,16 @@
+:global(#crm-app).shell.shell { display: block; height: 100dvh; overflow: auto; background: var(--crm-canvas); color: var(--crm-ink); }
+.content { max-width: 1240px; padding: clamp(14px, 3vw, 36px); margin: auto; }
+.header, .list > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.header h1 { font-size: 23px; letter-spacing: -.03em; margin: 0; }
+.content .header p, .list p { font-size: 13px; color: var(--crm-muted); margin: 4px 0 0; }
+.header a { color: var(--crm-ink); white-space: nowrap; font-size: 14px; text-decoration: underline; }
+.nav { display: flex; flex-wrap: wrap; gap: 5px; padding: 16px 0; margin-bottom: 18px; border-bottom: 1px solid var(--crm-line); }
+:global(#crm-app) .nav button { width: auto; background: transparent; border: none; border-radius: 8px; padding: 9px 12px; color: var(--crm-muted); font: 500 14px var(--crm-font-heading); cursor: pointer; }
+:global(#crm-app) .nav button:hover { background: var(--crm-subtle); }
+:global(#crm-app) .nav button[aria-pressed=true] { background: var(--crm-ink); color: var(--crm-card); }
+.list { background: var(--crm-card); border: 1px solid var(--crm-line); border-radius: 12px; font-size: 14px; }
+.list > div { padding: 16px; }
+.list > div + div { border-top: 1px solid var(--crm-line); }
+@media (max-width: 470px) {
+  :global(#crm-app) .nav button { padding: 8px 6px; font-size: 13px; }
+}

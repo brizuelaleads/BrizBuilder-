@@ -475,6 +475,8 @@ export function CrmApp({
     (client) => client.id === effectiveSelectedClientId,
   );
   const workspaceName = scopedClient?.businessName ?? data.organization.name;
+  const showStudioDemo = isAgencyOwner && ["LB_OWNER", "AGENCY_OWNER", "SUPER_ADMIN"].includes(data.viewer.role)
+    && "val's studio demo beauty".includes(accountSearch.trim().toLowerCase().replace(/’/g, "'"));
   const matchingAccounts = useMemo(() => {
     const query = accountSearch.trim().toLocaleLowerCase();
     return data.clients.filter((client) =>
@@ -1071,6 +1073,12 @@ export function CrmApp({
                     </button>
                   ) : null}
                   <div className="crm-account-results">
+                    {showStudioDemo && (
+                      <button type="button" className="crm-account-option" onClick={() => window.location.assign("/dashboard/demo")}>
+                        <span className="crm-account-avatar"><Sparkles size={17} aria-hidden="true" /></span>
+                        <span className="crm-account-copy"><strong>Val&apos;s Studio</strong><small>Demo &middot; Sample data only</small></span>
+                      </button>
+                    )}
                     {matchingAccounts.map((client) => (
                       <button key={client.id} type="button" className="crm-account-option" aria-pressed={selectedClientId === client.id}
                         onClick={() => { setSelectedClientId(client.id); setSwitcherOpen(false); switcherRef.current?.querySelector<HTMLButtonElement>(".crm-org-card-button")?.focus(); }}>
@@ -1079,7 +1087,7 @@ export function CrmApp({
                         {selectedClientId === client.id ? <Check className="crm-account-check" size={17} aria-hidden="true" /> : null}
                       </button>
                     ))}
-                    {!data.clients.length ? <p>Add your first account from Sub-accounts.</p> : !matchingAccounts.length ? <p role="status">No accounts match ?{accountSearch}?.</p> : null}
+                    {!data.clients.length ? <p>Add your first account from Sub-accounts.</p> : !matchingAccounts.length && !showStudioDemo ? <p role="status">No accounts match ?{accountSearch}?.</p> : null}
                   </div>
                 </div>
               ) : null}
@@ -1549,10 +1557,10 @@ export function CrmApp({
         )}
         {view === "ads" && (
           <AdsView
-            attributionLeads={workspaceLeads}
-            attributionInsights={data.metaAdInsights.filter(row => effectiveSelectedClientId === "all" || row.clientId === effectiveSelectedClientId)}
             leads={filteredLeads}
             appointments={allBookings.filter((item) => effectiveSelectedClientId === "all" || item.clientId === effectiveSelectedClientId)}
+            attributionLeads={workspaceLeads}
+            attributionInsights={data.metaAdInsights.filter(row => effectiveSelectedClientId === "all" || row.clientId === effectiveSelectedClientId)}
             generatedAt={data.generatedAt}
             metaAdInsights={filteredMetaAdInsights}
             providerConnections={filteredProviderConnections}
