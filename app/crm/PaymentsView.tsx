@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Landmark, Unplug } from "lucide-react";
+import { createPortal } from "react-dom";
+import { MoreHorizontal } from "lucide-react";
 import type {
   CrmAppointment,
   CrmClient,
@@ -12,8 +13,8 @@ import type {
 import { SquareWorkspace, type SquareScopeChoice } from "./payments/SquareWorkspace";
 import { StripeEmbeddedWorkspace } from "./payments/StripeEmbeddedWorkspace";
 import styles from "./payments/Payments.module.css";
-import { PageSection, frame } from "./PageSections";
-import { Badge, dateTime } from "./ui";
+import { ActionMenu } from "./payments/ActionMenu";
+import { dateTime } from "./ui";
 
 type Provider = "square" | "stripe";
 
@@ -25,7 +26,6 @@ const PROVIDERS: { id: Provider; label: string }[] = [
   { id: "square", label: "Square" },
   { id: "stripe", label: "Stripe" },
 ];
-
 
 type Mutate = (
   input: Record<string, unknown>,
@@ -76,7 +76,8 @@ export function PaymentsView({
   organizationName,
   leads,
   appointments,
-  range,
+  actionsHost,
+  onConnections,
   mutate,
 }: {
   clients: CrmClient[];
@@ -87,7 +88,9 @@ export function PaymentsView({
   organizationName: string;
   leads: CrmLead[];
   appointments: CrmAppointment[];
-  range: string;
+  /** The top bar, where every tab keeps its main action. */
+  actionsHost: HTMLElement | null;
+  onConnections?: () => void;
   mutate: Mutate;
 }) {
   // The agency's own account is offered only to its owners, and only while no
@@ -153,48 +156,40 @@ export function PaymentsView({
 
   return (
     <div className="crm-view crm-payments-view">
-      <section className="crm-page-heading crm-payments-heading">
-        <div>
-          <p>INVOICES AND PAYMENTS</p>
-          <h2>Payments</h2>
-          <span>
-            What you have made, what you are owed, and who still has to pay.
-          </span>
-        </div>
-        {selectedClientId === "all" ? (
-          <label className="crm-phone-client-picker">
-            <span>Business</span>
-            <select
-              value={agencySelected ? AGENCY_SCOPE : clientId}
-              onChange={(event) => setLocalClient(event.target.value)}
-            >
-              {canUseAgency ? (
-                <option value={AGENCY_SCOPE}>{organizationName} (your agency)</option>
-              ) : null}
-              {clients.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.businessName}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-      </section>
-
       {isAgency ? (
-        <div className="crm-tabs crm-payments-providers" role="tablist" aria-label="Payment provider">
-          {PROVIDERS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={activeProvider === item.id}
-              className={activeProvider === item.id ? "active" : undefined}
-              onClick={() => setProvider(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
+        <div className={styles.context}>
+          {selectedClientId === "all" ? (
+            <label>
+              <span className="sr-only">Business</span>
+              <select
+                value={agencySelected ? AGENCY_SCOPE : clientId}
+                onChange={(event) => setLocalClient(event.target.value)}
+              >
+                {canUseAgency ? (
+                  <option value={AGENCY_SCOPE}>{organizationName} (your agency)</option>
+                ) : null}
+                {clients.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.businessName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          <div role="tablist" aria-label="Payment provider">
+            {PROVIDERS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                className="crm-plain"
+                aria-selected={activeProvider === item.id}
+                onClick={() => setProvider(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
       ) : null}
 
@@ -205,7 +200,8 @@ export function PaymentsView({
             scope={squareScope}
             leads={squareScope.kind === "client" ? leads.filter((lead) => lead.clientId === squareScope.clientId) : []}
             appointments={squareScope.kind === "client" ? appointments.filter((item) => item.clientId === squareScope.clientId) : []}
-            range={range}
+            actionsHost={actionsHost}
+            onConnections={onConnections}
           />
         ) : (
           <section className="crm-empty-state">
@@ -230,24 +226,15 @@ export function PaymentsView({
           </p>
         </section>
       ) : !isLinked ? (
-        <section className={`crm-stripe-connect-card crm-simple-connect-card ${styles.connect}`}>
-          <div className="crm-stripe-connect-copy">
-            <span className="crm-provider-logo stripe">S</span>
-            <div>
-              <p>STRIPE</p>
-              <h3>Connect {client.businessName}&apos;s Stripe account</h3>
-              <span>Accept payments and manage payouts from BrizBuilder.</span>
-            </div>
-          </div>
-          <div className="crm-stripe-connect-actions">
-            <a
-              className="crm-button-primary"
-              href={`/api/integrations/stripe/connect?clientId=${encodeURIComponent(clientId)}`}
-            >
-              Connect with Stripe
-            </a>
-            <span>Secure sign-in is handled by Stripe.</span>
-          </div>
+        <section className={styles.start}>
+          <h2>Connect {client.businessName}&apos;s Stripe account</h2>
+          <p>Accept payments and manage payouts from BrizBuilder. Secure sign-in is handled by Stripe.</p>
+          <a
+            className="crm-button-primary"
+            href={`/api/integrations/stripe/connect?clientId=${encodeURIComponent(clientId)}`}
+          >
+            Connect with Stripe
+          </a>
         </section>
       ) : (
         <>
@@ -278,122 +265,120 @@ export function PaymentsView({
             </div>
           ) : null}
 
-          <div className={`${frame.page} ${styles.page}`}>
-            <PageSection title="Money" description="Balances, payments and payouts, straight from Stripe.">
-              {!connectionBlocked && canOpenSecureTools ? (
-                <StripeEmbeddedWorkspace
-                  key={clientId}
-                  clientId={clientId}
-                  setupStatus={setupStatus}
-                  onRefresh={refreshStripe}
-                />
-              ) : !canOpenSecureTools ? (
-                <section className="crm-stripe-owner-gate">
-                  <strong>Financial tools are owner-only</strong>
-                  <p>
-                    An agency owner or this business&apos;s client owner can open
-                    Stripe payment and payout information.
-                  </p>
-                </section>
-              ) : null}
-            </PageSection>
+          {actionsHost
+            ? createPortal(
+                <ActionMenu
+                  label="More payment actions"
+                  className={`crm-topbar-icon-button ${styles.topMore}`}
+                  items={[
+                    { label: "Refresh status", onSelect: () => void refreshStripe() },
+                    ...(onConnections ? [{ label: "Connections", onSelect: onConnections }] : []),
+                  ]}
+                >
+                  <MoreHorizontal aria-hidden="true" />
+                </ActionMenu>,
+                actionsHost,
+              )
+            : null}
 
-            <PageSection title="Stripe account" description="Stripe collects the money and pays it out.">
-              <div className={frame.split}>
-                <section className={`crm-panel ${styles.account}`}>
-                  <header>
-                    <h3><Landmark aria-hidden="true" />Connected account</h3>
-                    <Badge tone={setupTone(setupStatus)}>{setupLabel(setupStatus)}</Badge>
-                  </header>
-                  <div className={styles.who}>
-                    <span className="crm-provider-logo stripe" aria-hidden="true">S</span>
-                    <div>
-                      <strong>{connection?.accountLabel ?? "Connected Stripe account"}</strong>
-                      <small>
-                        {client.businessName}, {connection?.livemode === true ? "live mode" : "test mode"}
-                      </small>
-                    </div>
-                    <button type="button" className="crm-button-secondary" onClick={() => void refreshStripe()}>
-                      Refresh status
-                    </button>
-                  </div>
-                  <dl className={styles.cells}>
-                    <div>
-                      <dt>Connection</dt>
-                      <dd>{connectionBlocked ? "Disconnect pending" : "Connected"}</dd>
-                      <dd>
-                        {connectionBlocked
-                          ? "New Stripe sessions are blocked."
-                          : "This account is linked only to this business."}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Payments</dt>
-                      <dd>{connection?.chargesEnabled ? "Ready" : "Action needed"}</dd>
-                      <dd>
-                        {connection?.chargesEnabled
-                          ? "Card payments can be accepted."
-                          : "Finish the Stripe setup items above."}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Payouts</dt>
-                      <dd>{connection?.payoutsEnabled ? "Ready" : "Action needed"}</dd>
-                      <dd>
-                        {connection?.payoutsEnabled
-                          ? "Stripe can send funds to the business."
-                          : "Stripe still needs a payout or bank update."}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Verification</dt>
-                      <dd>
-                        {verificationLabel(
-                          connection?.detailsSubmitted ?? null,
-                          connection?.pendingVerificationCount ?? null,
-                        )}
-                      </dd>
-                      <dd>Last synced {dateTime(connection?.lastHealthCheckAt ?? null)}</dd>
-                    </div>
-                  </dl>
-                </section>
-                <section className={`crm-panel ${styles.leave}`}>
-                  <header>
-                    <h3><Unplug aria-hidden="true" />Disconnect Stripe</h3>
-                  </header>
-                  <p>
-                    This revokes BrizBuilder&apos;s access. It does not close the
-                    business&apos;s Stripe account or stop Stripe itself.
-                  </p>
-                  <div>
-                    <button
-                      type="button"
-                      className="danger"
-                      disabled={connectionBlocked}
-                      onClick={() =>
-                        window.confirm(
-                          "Disconnect Stripe from BrizBuilder? The business keeps its Stripe account, money, and history, but Stripe tools will stop working here.",
-                        ) &&
-                        void mutate(
-                          {
-                            action: "disconnect_provider",
-                            provider: "stripe",
-                            clientId,
-                          },
-                          "Stripe disconnected from BrizBuilder.",
-                        )
-                      }
-                    >
-                      {connectionBlocked ? "Disconnect pending" : "Disconnect"}
-                    </button>
-                  </div>
-                </section>
-              </div>
-            </PageSection>
+          <div className={styles.page}>
+            {!connectionBlocked && canOpenSecureTools ? (
+              <StripeEmbeddedWorkspace
+                key={clientId}
+                clientId={clientId}
+                setupStatus={setupStatus}
+                onRefresh={refreshStripe}
+              />
+            ) : !canOpenSecureTools ? (
+              <section className="crm-stripe-owner-gate">
+                <strong>Financial tools are owner-only</strong>
+                <p>
+                  An agency owner or this business&apos;s client owner can open
+                  Stripe payment and payout information.
+                </p>
+              </section>
+            ) : null}
+
+            <section className={styles.block} aria-labelledby="crm-payments-stripe">
+              <header>
+                <h2 id="crm-payments-stripe">Stripe account</h2>
+                <p>
+                  <strong>{connection?.accountLabel ?? "Connected Stripe account"}</strong>,{" "}
+                  {connection?.livemode === true ? "live mode" : "test mode"}. {setupLabel(setupStatus)}.
+                </p>
+              </header>
+              <dl className={styles.checks}>
+                <div>
+                  <dt>Connection</dt>
+                  <dd>{connectionBlocked ? "Disconnect pending" : "Connected"}</dd>
+                  <dd>
+                    {connectionBlocked
+                      ? "New Stripe sessions are blocked."
+                      : "This account is linked only to this business."}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Payments</dt>
+                  <dd data-alert={connection?.chargesEnabled ? undefined : ""}>{connection?.chargesEnabled ? "Ready" : "Action needed"}</dd>
+                  <dd>
+                    {connection?.chargesEnabled
+                      ? "Card payments can be accepted."
+                      : "Finish the Stripe setup items above."}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Payouts</dt>
+                  <dd data-alert={connection?.payoutsEnabled ? undefined : ""}>{connection?.payoutsEnabled ? "Ready" : "Action needed"}</dd>
+                  <dd>
+                    {connection?.payoutsEnabled
+                      ? "Stripe can send funds to the business."
+                      : "Stripe still needs a payout or bank update."}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Verification</dt>
+                  <dd>
+                    {verificationLabel(
+                      connection?.detailsSubmitted ?? null,
+                      connection?.pendingVerificationCount ?? null,
+                    )}
+                  </dd>
+                  <dd>Last synced {dateTime(connection?.lastHealthCheckAt ?? null)}</dd>
+                </div>
+              </dl>
+            </section>
+
+            <section className={styles.account} aria-label="Disconnect Stripe">
+              <p>
+                <span>
+                  Disconnecting removes BrizBuilder&apos;s access. It does not close the
+                  business&apos;s Stripe account or stop Stripe itself.
+                </span>
+              </p>
+              <button
+                type="button"
+                className={`crm-plain ${styles.quietDanger}`}
+                disabled={connectionBlocked}
+                onClick={() =>
+                  window.confirm(
+                    "Disconnect Stripe from BrizBuilder? The business keeps its Stripe account, money, and history, but Stripe tools will stop working here.",
+                  ) &&
+                  void mutate(
+                    {
+                      action: "disconnect_provider",
+                      provider: "stripe",
+                      clientId,
+                    },
+                    "Stripe disconnected from BrizBuilder.",
+                  )
+                }
+              >
+                {connectionBlocked ? "Disconnect pending" : "Disconnect Stripe"}
+              </button>
+            </section>
           </div>
         </>
       )}
-
     </div>
   );
 }

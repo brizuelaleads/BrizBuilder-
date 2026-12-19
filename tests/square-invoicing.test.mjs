@@ -369,20 +369,24 @@ test("a canceled or failed invoice leaves the job ready to bill", () => {
   assert.match(source, /if \(billed && billed >= String\(lead\.created_at\)\) continue;/);
 });
 
-test("the Payments tab is read in order: money, invoices, bookings, then the account", () => {
+test("the Payments tab is read in order: money, what to bill, payments, recurring, bookings, account", () => {
   const view = read("app/crm/payments/SquareWorkspace.tsx");
-  const order = ["<PaymentsMoney", '<Plus aria-hidden="true" /> New invoice', "{data.readyToInvoice.length ? (", "All invoices", 'title="Online bookings"', 'title="Square account"', "Disconnect Square"]
+  const order = ["<PaymentsOverview", "<ReadyToInvoice", "<PaymentsTable", "<RecurringPlans", "<SquareBookings", 'aria-label="Square account"', "<PaymentDrawer"]
     .map((mark) => view.lastIndexOf(mark));
   assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), "the sections keep their order");
   // Money shows whether or not Square is connected; nothing stands in front of it.
-  assert.ok(view.indexOf("<PaymentsMoney") < view.indexOf("{!data.configured ? ("));
+  assert.ok(view.indexOf("<PaymentsOverview") < view.indexOf("{!data.configured ? ("));
   // Every invoice control survived the move.
-  for (const action of ["sync", "send_invoice", "cancel_invoice", "delete_invoice", "recurring_status", "disconnect"])
+  for (const action of ["sync", "send_invoice", "cancel_invoice", "delete_invoice", "recurring_status", "create_recurring", "update_recurring", "create_invoice", "disconnect"])
     assert.ok(view.includes(`action: "${action}"`), `${action} is still reachable`);
+  // Nothing that emails a customer or cannot be undone happens on one click.
+  for (const action of ["send_invoice", "cancel_invoice", "delete_invoice", "disconnect"])
+    assert.match(view.slice(0, view.indexOf(`action: "${action}"`)).slice(-420), /window\.confirm\(/, `${action} asks first`);
   // People who cannot invoice are not shown invoice money.
-  const money = read("app/crm/payments/PaymentsMoney.tsx");
+  const money = read("app/crm/payments/PaymentsOverview.tsx");
   assert.match(money, /data\.canInvoice \? data\.invoices : \[\]/);
-  assert.match(money, /\{data\.canInvoice \? \(\s*<div className=\{frame\.split\}>/);
+  assert.match(money, /\{data\.canInvoice \? \(\s*<div className=\{styles\.owed\}>/);
+  assert.match(view, /\(canBill \? data\.invoices : \[\]\)\.map/);
 });
 
 test("Ads and Payments both receive the Square bookings, which live apart from the calendar's own", () => {

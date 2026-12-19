@@ -46,7 +46,7 @@
       .crm-ads-campaign-leads button, .crm-workflow-list > button, .crm-appearance-option,
       .gbw-kpi, .gbw-tabs > button, .gbw-segmented > button, .gbw-icon-button, .gbw-link-button,
       .gbw-chip button, .gbw-category-results button, .gbp-hours-toggle, .gbp-actions > button, .gbw-fix,
-      .crm-square-steps button, .crm-square-person, .crm-square-saved-item, .crm-square-cadence, .crm-square-edit)) {
+      .crm-square-steps button, .crm-square-person, .crm-square-saved-item, .crm-square-cadence, .crm-square-edit, .crm-plain)) {
     display: var(--btn-display, inline-flex);
     flex-direction: var(--btn-direction, row);
     align-items: center;
