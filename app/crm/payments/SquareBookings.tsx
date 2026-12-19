@@ -123,6 +123,15 @@ export function SquareBookings({ data, clientId, connectHref, onData }: Props) {
       ) : (
         <>
           <p><strong>{settings.locationName}</strong> · All staff and services since {dateTime(settings.since)}</p>
+          {!settings.pricesReadable && data.canConnect && (
+            <div className={styles.callout}>
+              <div>
+                <strong>Show what each booking is worth</strong>
+                <p>Let BrizBuilder read service prices from Square. It can&apos;t change them.</p>
+              </div>
+              <a className="crm-button-primary" href={bookingHref}>Allow price access</a>
+            </div>
+          )}
           {counts ? (
             <dl className={styles.totals}>
               <div><dt>Confirmed</dt><dd>{counts.confirmed}</dd></div>
@@ -133,12 +142,6 @@ export function SquareBookings({ data, clientId, connectHref, onData }: Props) {
             </dl>
           ) : <p>Booking counts are unavailable. Refresh to try again.</p>}
           <small>{settings.lastChecked ? "Last scheduled check " + dateTime(settings.lastChecked) : "Waiting for the first scheduled check."} Counts include direct bookings. Square does not tell us which ad led to a booking; Meta can, once bookings are sent to it from Connections.</small>
-          {!settings.pricesReadable && data.canConnect && (
-            <p>
-              To show what bookings are worth on the Ads tab, allow BrizBuilder to read service prices.{" "}
-              <a href={bookingHref}>Allow price access</a>
-            </p>
-          )}
           {settings.paused && <p>Existing appointments stay visible. Resuming checks for changes during the pause.</p>}
           {settings.issue && <p role="alert">{settings.issue}</p>}
           {Boolean(counts?.failed) && <p role="alert">Some updates failed. Check access and retry.</p>}

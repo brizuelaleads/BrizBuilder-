@@ -21,6 +21,11 @@
 .panel a, .panel button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; min-height: 38px; }
 .panel button:disabled { opacity: .55; cursor: default; }
 .preview { display: grid; justify-items: start; gap: 10px; padding: 16px; background: var(--crm-canvas); border-radius: 10px; }
+.callout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; padding: 18px; background: var(--crm-canvas); border: 2px solid var(--crm-accent); border-radius: 12px; }
+.callout > div { flex: 1 1 260px; min-width: 0; }
+.callout strong { font-size: 17px; }
+.callout p { font-size: 15px; }
+:global(#crm-app) .callout a { --btn-h: 46px; --btn-px: 22px; --btn-fs: 15px; }
 .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); gap: 12px; }
 .totals div { border-inline-start: 2px solid var(--crm-border); padding-left: 12px; }
 .totals dd { font-weight: 700; font-size: 22px; font-variant-numeric: tabular-nums; }
