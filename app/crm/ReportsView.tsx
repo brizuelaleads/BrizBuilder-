@@ -1,45 +1,22 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore } from "react";
-import {
-  ArrowDownRight,
-  ArrowRight,
-  ArrowUpRight,
-  BadgeDollarSign,
-  Check,
-  Copy,
-  Megaphone,
-  Minus,
-  NotebookPen,
-  PieChart,
-  Printer,
-} from "lucide-react";
-import type {
-  CrmAppointment,
-  CrmClient,
-  CrmLead,
-  CrmMetaAdInsight,
-  CrmPhoneCall,
-} from "../../db/crm";
+import { ArrowDownRight, Download, ArrowUpRight, CalendarDays, Check, Copy, Minus, Printer } from "lucide-react";
+import type { CrmAppointment, CrmClient, CrmLead, CrmMetaAdInsight, CrmPhoneCall } from "../../db/crm";
 import { BOOKED_STATUSES as AD_BOOKED_STATUSES, buildAdsReport } from "../../lib/meta-ads-report";
-import { DAY_MS, timestamp } from "./dashboard-charts";
-
-/*
- * Client reports. On screen the tab is a dashboard for one calendar week or
- * month, every headline number compared with the period before. Printed (or
- * saved as PDF) it becomes a formal report built from the same figures:
- * letterhead, summary, a this-period / last-period table, then the detail.
- * Every figure comes from real CRM records; anything not recorded reads as
- * "—", never zero.
- */
-
-type PeriodKind = "this-week" | "last-week" | "this-month" | "last-month";
+import { timestamp } from "./dashboard-charts";
+import { dayKey, reportPeriods, reportDetails, reportCsv, type Period, type PeriodKind, type ReportInput } from "../../lib/client-report";
+import { BookingRows, CreditSummary, Trend, useReportInvoices, money, num } from "./ReportDetails";
+import s from "./Reports.module.css";
 
 const PERIODS: Array<{ id: PeriodKind; label: string }> = [
+  { id: "7", label: "Last 7 days" },
+  { id: "30", label: "Last 30 days" },
   { id: "last-month", label: "Last month" },
   { id: "this-month", label: "This month" },
   { id: "last-week", label: "Last week" },
   { id: "this-week", label: "This week" },
+  { id: "custom", label: "Custom dates" },
 ];
 
 // "Booked" means the same here as on the Ads tab and the dashboard.
@@ -59,67 +36,7 @@ const STATUS_LABELS: Record<string, string> = {
 // The Dashboard's lead-source colours, so a source reads the same everywhere.
 const SOURCE_COLORS = ["#18b65d", "#ff7a2f", "#6947ff", "#4d8fff", "#9ca3af"];
 
-type Period = {
-  start: Date;
-  /** Exclusive. */
-  end: Date;
-  label: string;
-  /** Short name used in comparisons: "October", "the week before". */
-  short: string;
-  toDate: boolean;
-};
-
-const dayKey = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-
-function startOfWeek(date: Date) {
-  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  start.setDate(start.getDate() - ((start.getDay() + 6) % 7)); // Monday
-  return start;
-}
-
-function weekLabel(start: Date, endExclusive: Date) {
-  const last = new Date(endExclusive.getTime() - DAY_MS);
-  const sameMonth = start.getMonth() === last.getMonth();
-  const from = start.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  const to = last.toLocaleDateString("en-US", sameMonth ? { day: "numeric" } : { month: "short", day: "numeric" });
-  return `${from} – ${to}, ${last.getFullYear()}`;
-}
-
-/** The chosen period and the one before it, in the viewer's local calendar. */
-function periods(kind: PeriodKind, now: Date): { current: Period; previous: Period } {
-  if (kind === "this-week" || kind === "last-week") {
-    const start = startOfWeek(now);
-    if (kind === "last-week") start.setDate(start.getDate() - 7);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 7);
-    const prevStart = new Date(start);
-    prevStart.setDate(prevStart.getDate() - 7);
-    return {
-      current: { start, end, label: weekLabel(start, end), short: kind === "this-week" ? "this week" : "last week", toDate: kind === "this-week" },
-      previous: { start: prevStart, end: start, label: weekLabel(prevStart, start), short: "the week before", toDate: false },
-    };
-  }
-  const offset = kind === "last-month" ? -1 : 0;
-  const start = new Date(now.getFullYear(), now.getMonth() + offset, 1);
-  const end = new Date(now.getFullYear(), now.getMonth() + offset + 1, 1);
-  const prevStart = new Date(now.getFullYear(), now.getMonth() + offset - 1, 1);
-  const monthName = (date: Date) => date.toLocaleDateString("en-US", { month: "long" });
-  return {
-    current: { start, end, label: `${monthName(start)} ${start.getFullYear()}`, short: monthName(start), toDate: kind === "this-month" },
-    previous: { start: prevStart, end: start, label: `${monthName(prevStart)} ${prevStart.getFullYear()}`, short: monthName(prevStart), toDate: false },
-  };
-}
-
-function dollars(cents: number) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: Math.abs(cents) < 1000 ? 2 : 0,
-  }).format(cents / 100);
-}
-
+const dollars = money;
 const count = (value: number) => value.toLocaleString();
 const plural = (value: number, one: string, many = `${one}s`) => `${count(value)} ${value === 1 ? one : many}`;
 const backPerDollar = (roas: number | null) => (roas == null ? "—" : `$${roas.toFixed(2)}`);
@@ -161,9 +78,7 @@ function summarize(
     })),
     connected: true,
   });
-  const inboundCalls = phoneCalls.filter(
-    (call) => inPeriod(call.startedAt) && call.direction.toLowerCase() !== "outbound",
-  );
+  const inboundCalls = phoneCalls.filter((call) => inPeriod(call.startedAt) && call.direction.toLowerCase() !== "outbound");
   const missedCalls = inboundCalls.filter(isMissedCall).length;
   return {
     leads: periodLeads,
@@ -196,7 +111,17 @@ function change(now: number | null, before: number | null, lowerIsBetter = false
 }
 
 /** "Up 25% from September", in words, with an arrow and a colour. */
-function Change({ now, before, short, lowerIsBetter = false }: { now: number | null; before: number | null; short: string; lowerIsBetter?: boolean }) {
+function Change({
+  now,
+  before,
+  short,
+  lowerIsBetter = false,
+}: {
+  now: number | null;
+  before: number | null;
+  short: string;
+  lowerIsBetter?: boolean;
+}) {
   const moved = change(now, before, lowerIsBetter);
   if (moved.text === "—") return <span className="crm-rpt-change">Nothing to compare yet</span>;
   if (moved.up == null) {
@@ -219,26 +144,11 @@ function Change({ now, before, short, lowerIsBetter = false }: { now: number | n
 /** One headline number, as a dashboard card. */
 function Kpi({ label, value, note, children }: { label: string; value: string; note?: string; children?: React.ReactNode }) {
   return (
-    <article className="crm-panel crm-rpt-kpi">
+    <article className={s.kpi}>
       <span>{label}</span>
       <strong>{value}</strong>
       {children ?? <span className="crm-rpt-change">{note}</span>}
     </article>
-  );
-}
-
-function Panel({ icon: Icon, title, aside, className = "", children }: { icon: typeof PieChart; title: string; aside?: string; className?: string; children: React.ReactNode }) {
-  return (
-    <section className={`crm-panel crm-rpt-panel ${className}`}>
-      <header>
-        <div className="crm-dashboard-widget-heading">
-          <Icon aria-hidden="true" />
-          <h3>{title}</h3>
-        </div>
-        {aside ? <small>{aside}</small> : null}
-      </header>
-      <div className="crm-rpt-body">{children}</div>
-    </section>
   );
 }
 
@@ -257,6 +167,14 @@ function readNotes(key: string) {
 
 export function ReportsView({
   demo = false,
+  generatedAt,
+  websiteDays,
+  spendEntries,
+  sharing,
+  squareLinked,
+  canReadPayments,
+  openLead,
+  openPayments,
   leads,
   clients,
   metaAdInsights,
@@ -266,6 +184,14 @@ export function ReportsView({
   organizationName,
 }: {
   demo?: boolean;
+  generatedAt: string;
+  websiteDays: ReportInput["websiteDays"];
+  spendEntries: ReportInput["spendEntries"];
+  sharing: boolean;
+  squareLinked: boolean;
+  canReadPayments: boolean;
+  openLead: (id: string) => void;
+  openPayments: () => void;
   leads: CrmLead[];
   clients: CrmClient[];
   metaAdInsights: CrmMetaAdInsight[];
@@ -274,12 +200,56 @@ export function ReportsView({
   selectedClientId: string;
   organizationName: string;
 }) {
-  const [kind, setKind] = useState<PeriodKind>(demo ? "this-month" : "last-month");
+  const [kind, setKind] = useState<PeriodKind>("30");
+  const [tab, setTab] = useState("Overview");
+  const [nameScope, setNameScope] = useState<string | null>(null);
+  const includeNames = nameScope === selectedClientId;
   const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
-  // Read the clock once: a report should not change under the reader.
-  const [now] = useState(() => new Date());
-  const { current, previous } = useMemo(() => periods(kind, now), [kind, now]);
-
+  const now = useMemo(() => new Date(generatedAt), [generatedAt]);
+  const [custom, setCustom] = useState(() => {
+    const range = reportPeriods("30", now, "", "");
+    return { from: dayKey(range.current.start), to: dayKey(now) };
+  });
+  const [draft, setDraft] = useState(custom);
+  const [editing, setEditing] = useState(false);
+  const { current, previous } = useMemo(() => reportPeriods(kind, now, custom.from, custom.to), [kind, now, custom]);
+  const invoices = useReportInvoices(canReadPayments && selectedClientId !== "all" && squareLinked ? selectedClientId : null);
+  const invoiceData = invoices.data?.canInvoice ? invoices.data.invoices : null;
+  const [d, prior] = useMemo(() => {
+    const input = {
+      leads,
+      appointments,
+      metaAdInsights,
+      websiteDays,
+      spendEntries,
+      sharing,
+      squareLinked,
+      selectedClientId,
+      invoices: invoiceData,
+    };
+    return [reportDetails(current, input), reportDetails(previous, input)];
+  }, [
+    leads,
+    appointments,
+    metaAdInsights,
+    websiteDays,
+    spendEntries,
+    sharing,
+    squareLinked,
+    selectedClientId,
+    invoiceData,
+    current,
+    previous,
+  ]);
+  const coverage = [
+    ...(invoices.error ? ["Square collections unavailable."] : []),
+    ...(invoiceData && invoiceData.length >= 200
+      ? ["Only the latest 200 Square invoices are available. Older payments may be missing."]
+      : []),
+    ...(d.otherCurrency || prior.otherCurrency ? ["Only USD invoice payments are included."] : []),
+    ...(now.getTime() - +previous.start > 90 * 86400000 ? ["Ad and website history older than 90 days may be incomplete."] : []),
+    ...(d.journeys.length > d.priced ? ["Missing USD prices excluded from booked value · " + (d.journeys.length - d.priced)] : []),
+  ];
   const t = useMemo(
     () => summarize(current, leads, appointments, phoneCalls, metaAdInsights),
     [current, leads, appointments, phoneCalls, metaAdInsights],
@@ -295,8 +265,12 @@ export function ReportsView({
 
   // Notes for this business and period, kept in this browser so a half-written
   // report survives a reload. They print with the report.
-  const notesKey = `brizbuilder:report-notes:${selectedClientId}:${kind}:${dayKey(current.start)}`;
-  const stored = useSyncExternalStore(subscribeNotes, () => demo ? "" : readNotes(notesKey), () => "");
+  const notesKey = `brizbuilder:report-notes:${selectedClientId}:${kind}:${dayKey(current.start)}${kind === "custom" ? ":" + custom.to : ""}`;
+  const stored = useSyncExternalStore(
+    subscribeNotes,
+    () => (demo ? "" : readNotes(notesKey)),
+    () => "",
+  );
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const notes = drafts[notesKey] ?? stored;
   const saveNotes = (value: string) => {
@@ -310,21 +284,23 @@ export function ReportsView({
 
   const adTotals = t.ads.totals;
   const prevAdTotals = p.ads.totals;
-  const hasAds = t.hasSpend || adTotals.leads > 0;
-  const periodWord = kind.endsWith("week") ? "week" : "month";
+  const hasAds = t.hasSpend || p.hasSpend || adTotals.leads > 0;
 
   const sources = Object.entries(
-    t.leads.reduce<Record<string, { leads: number; won: number; revenue: number }>>((acc, lead) => {
-      const key = lead.source.trim() || "Unknown";
-      const row = acc[key] ?? { leads: 0, won: 0, revenue: 0 };
-      row.leads += 1;
-      if (lead.status === "WON") {
-        row.won += 1;
-        row.revenue += lead.finalRevenueCents;
-      }
-      acc[key] = row;
-      return acc;
-    }, {}),
+    t.leads.reduce<Record<string, { leads: number; won: number; revenue: number }>>(
+      (acc, lead) => {
+        const key = lead.source.trim() || "Unknown";
+        const row = acc[key] ?? { leads: 0, won: 0, revenue: 0 };
+        row.leads += 1;
+        if (lead.status === "WON") {
+          row.won += 1;
+          row.revenue += lead.finalRevenueCents;
+        }
+        acc[key] = row;
+        return acc;
+      },
+      Object.create(null) as Record<string, { leads: number; won: number; revenue: number }>,
+    ),
   )
     .sort((a, b) => b[1].leads - a[1].leads)
     .map(([name, row], index) => ({ name, ...row, color: SOURCE_COLORS[Math.min(index, SOURCE_COLORS.length - 1)] }));
@@ -338,10 +314,23 @@ export function ReportsView({
   const generated = now.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
   const periodTitle = `${current.label}${current.toDate ? " (so far)" : ""}`;
 
-  // Written to the client, so "you".
-  const headline = t.leadCount === 0
-    ? `No new leads came in ${kind.endsWith("week") ? current.short : `in ${current.short}`}${current.toDate ? " so far" : ""}.`
-    : `${current.toDate ? "So far, you" : "You"} got ${plural(t.leadCount, "new lead")}${t.wonCount ? ` and won ${plural(t.wonCount, "job")} worth ${dollars(t.revenueCents)}` : ""}${adTotals.roas != null ? `. Every $1 spent on ads brought back $${adTotals.roas.toFixed(2)}` : ""}.`;
+  const headline = [
+    t.leadCount
+      ? plural(t.leadCount, "new lead") +
+        " came in. " +
+        plural(t.wonCount, "job") +
+        " won from those leads totaled " +
+        dollars(t.revenueCents) +
+        "."
+      : "No new leads were recorded.",
+    d.count !== null ? plural(d.count, "confirmed Square booking") + " · " + d.tracked + " with a matched Meta click." : "",
+    d.collected !== null ? "Paid Square invoices totaled " + money(d.collected) + "." : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  function comparison(label: string, a: number | null, b: number | null, format = money, lower = false) {
+    return { label, now: format(a), before: format(b), moved: change(a, b, lower) };
+  }
 
   // One table drives the printed key results.
   const keyRows: Array<{ label: string; now: string; before: string; moved: ReturnType<typeof change> }> = [
@@ -350,25 +339,96 @@ export function ReportsView({
     { label: "Jobs won", now: count(t.wonCount), before: count(p.wonCount), moved: change(t.wonCount, p.wonCount) },
     { label: "Revenue won", now: dollars(t.revenueCents), before: dollars(p.revenueCents), moved: change(t.revenueCents, p.revenueCents) },
     { label: "Appointments", now: count(t.appointments), before: count(p.appointments), moved: change(t.appointments, p.appointments) },
-    ...(t.calls || p.calls ? [{ label: "Calls received", now: count(t.calls), before: count(p.calls), moved: change(t.calls, p.calls) }] : []),
+    comparison("Online bookings", d.count, prior.count, num),
+    comparison("Booked service value", d.booked, prior.booked),
+    comparison("Tracked bookings", d.tracked, prior.tracked, num),
+    comparison("Meta-reported bookings", d.meta, prior.meta, num),
+    comparison("Cost per tracked booking", d.costPerTracked, prior.costPerTracked, money, true),
+    comparison("Website visitors by day", d.visitors, prior.visitors, num),
+    comparison("Booking attempts", d.attempts, prior.attempts, num),
+    comparison("Total ad spend", d.spend, prior.spend),
+    comparison("Missed calls", t.missedCalls, p.missedCalls, num, true),
+    ...(invoiceData ? [comparison("Paid Square invoices", d.collected, prior.collected)] : []),
+    ...(t.calls || p.calls
+      ? [{ label: "Calls received", now: count(t.calls), before: count(p.calls), moved: change(t.calls, p.calls) }]
+      : []),
     ...(hasAds
       ? [
-          { label: "Ad spend", now: dollars(adTotals.spendCents), before: dollars(prevAdTotals.spendCents), moved: change(adTotals.spendCents, prevAdTotals.spendCents) },
-          { label: "Leads from ads", now: count(adTotals.leads), before: count(prevAdTotals.leads), moved: change(adTotals.leads, prevAdTotals.leads) },
-          { label: "Cost per lead", now: costOrDash(adTotals.costPerLeadCents), before: costOrDash(prevAdTotals.costPerLeadCents), moved: change(adTotals.costPerLeadCents, prevAdTotals.costPerLeadCents, true) },
-          { label: "Back per $1 on ads", now: backPerDollar(adTotals.roas), before: backPerDollar(prevAdTotals.roas), moved: change(adTotals.roas, prevAdTotals.roas) },
+          {
+            label: "Ad spend",
+            now: money(t.hasSpend ? adTotals.spendCents : null),
+            before: money(p.hasSpend ? prevAdTotals.spendCents : null),
+            moved: change(t.hasSpend ? adTotals.spendCents : null, p.hasSpend ? prevAdTotals.spendCents : null),
+          },
+          {
+            label: "Leads from ads",
+            now: count(adTotals.leads),
+            before: count(prevAdTotals.leads),
+            moved: change(adTotals.leads, prevAdTotals.leads),
+          },
+          {
+            label: "Cost per lead",
+            now: costOrDash(adTotals.costPerLeadCents),
+            before: costOrDash(prevAdTotals.costPerLeadCents),
+            moved: change(adTotals.costPerLeadCents, prevAdTotals.costPerLeadCents, true),
+          },
+          {
+            label: "Back per $1 on ads",
+            now: backPerDollar(adTotals.roas),
+            before: backPerDollar(prevAdTotals.roas),
+            moved: change(adTotals.roas, prevAdTotals.roas),
+          },
         ]
       : []),
   ];
 
+  function download() {
+    const csv = reportCsv([
+      ["Business", businessName, demo ? "Demo · Sample data" : ""],
+      ["Metric", current.label, previous.label, "Change"],
+      ...keyRows.map((row) => [row.label, row.now, row.before, row.moved.text]),
+      ...coverage.map((note) => [note]),
+      [],
+      ["Service", "Confirmed bookings", "Tracked bookings", "Booked service value"],
+      ...d.services.map((row) => [row.name, String(row.count), String(row.tracked), money(row.priced ? row.value : null)]),
+      [],
+      ["Meta campaign", "Ad spend", "Leads", "Cost per lead", "Jobs won", "Revenue won"],
+      ...t.ads.campaigns.map((c) => [
+        c.campaignName,
+        money(c.spendCents),
+        String(c.leads),
+        money(c.costPerLeadCents),
+        String(c.won),
+        money(c.revenueCents),
+      ]),
+      [],
+      ["From", "Through", "New leads", "Online bookings", "Total ad spend", "Collected"],
+      ...d.points.map((p) => [
+        dayKey(p.start),
+        dayKey(p.last),
+        String(p.leads),
+        d.count === null ? "" : String(p.bookings),
+        d.spend === null ? "" : money(p.spend),
+        invoiceData ? money(p.collected) : "",
+      ]),
+    ]);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+    link.download = businessName.replace(/[^a-z0-9]+/gi, "-") + "-" + dayKey(current.start) + ".csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
   async function copySummary() {
     const lines = [
+      ...(demo ? ["Demo · Sample data"] : []),
       `${businessName} — ${periodTitle} report`,
       "",
       headline,
+      ...coverage,
+      "Booked service prices and won jobs are separate from invoice collections.",
       "",
-      ...keyRows.map((row) => `${row.label}: ${row.now} (${previous.short}: ${row.before})`),
-      ...(sources.length ? ["", "Where leads came from:", ...sources.slice(0, 5).map((row) => `- ${row.name}: ${row.leads}`)] : []),
+      ...keyRows.map((row) => `${row.label}: ${row.now} (${previous.label}: ${row.before})`),
+      ...(sources.length ? ["", "Lead sources", ...sources.slice(0, 5).map((row) => `- ${row.name}: ${row.leads}`)] : []),
       ...(notes.trim() ? ["", notes.trim()] : []),
       "",
       `Prepared by ${organizationName} · ${generated}`,
@@ -386,139 +446,451 @@ export function ReportsView({
     <div className="crm-view crm-dashboard-view crm-report-view crm-rpt-view">
       {/* ===================== Screen: a simple dashboard ===================== */}
       <div className="crm-rpt-screen">
-        <section className="crm-page-heading">
-          <div>
-            <p>CLIENT REPORT</p>
-            <h2>Reports</h2>
-            <span>{allBusinesses ? "All businesses together" : businessName} · {periodTitle}</span>
+        <div className={s.root}>
+          <div className={s.toolbar}>
+            <div>
+              <h2>Performance report</h2>
+              <p>
+                {current.label} <span>vs {previous.label}</span>
+              </p>
+            </div>
+            <div className={s.actions}>
+              <label className={s.range}>
+                <CalendarDays size={15} />
+                <select
+                  aria-label="Report period"
+                  value={editing ? "custom" : kind}
+                  onChange={(e) => {
+                    const value = e.target.value as PeriodKind;
+                    setEditing(value === "custom");
+                    if (value !== "custom") setKind(value);
+                    else setDraft(custom);
+                  }}
+                >
+                  {PERIODS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {kind === "custom" && !editing && (
+                <button
+                  onClick={() => {
+                    setDraft(custom);
+                    setEditing(true);
+                  }}
+                >
+                  Edit dates
+                </button>
+              )}
+              <button disabled={invoices.loading} onClick={() => void copySummary()}>
+                {copied === "done" ? <Check /> : <Copy />}
+                {copied === "done" ? "Copied" : copied === "failed" ? "Copy failed" : "Copy summary"}
+              </button>
+              <button disabled={invoices.loading} onClick={download} aria-label="Download report CSV">
+                <Download /> CSV
+              </button>
+              <button className={s.primary} disabled={invoices.loading} onClick={() => window.print()}>
+                <Printer /> Save PDF
+              </button>
+            </div>
           </div>
-        </section>
-
-        <section className="crm-rpt-toolbar" aria-label="Report options">
-          <div className="crm-rpt-periods" role="group" aria-label="Report period">
-            {PERIODS.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                aria-pressed={kind === option.id}
-                className={kind === option.id ? "is-active" : undefined}
-                onClick={() => setKind(option.id)}
-              >
-                {option.label}
+          {editing && (
+            <form
+              className={s.actions}
+              onSubmit={(event) => {
+                event.preventDefault();
+                setCustom(draft);
+                setKind("custom");
+                setEditing(false);
+              }}
+            >
+              <label>
+                From{" "}
+                <input
+                  type="date"
+                  required
+                  value={draft.from}
+                  max={draft.to || dayKey(now)}
+                  onChange={(e) => setDraft({ ...draft, from: e.target.value })}
+                />
+              </label>
+              <label>
+                Through{" "}
+                <input
+                  type="date"
+                  required
+                  value={draft.to}
+                  min={draft.from}
+                  max={dayKey(now)}
+                  onChange={(e) => setDraft({ ...draft, to: e.target.value })}
+                />
+              </label>
+              <button className={s.primary}>Apply dates</button>
+              <button type="button" onClick={() => setEditing(false)}>
+                Cancel
+              </button>
+            </form>
+          )}
+          {allBusinesses && <p>Combined report. Select one sub-account to include its invoices or prepare a client copy.</p>}
+          <nav className={s.tabs} aria-label="Report sections">
+            {["Overview", "Bookings", "Advertising", "Payments"].map((name) => (
+              <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
+                {name}
               </button>
             ))}
-          </div>
-          <div className="crm-rpt-actions">
-            <button type="button" className="crm-button-secondary" onClick={() => void copySummary()}>
-              {copied === "done" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-              {copied === "done" ? "Copied" : copied === "failed" ? "Copy failed" : "Copy summary"}
-            </button>
-            <button className="crm-button-secondary" onClick={() => window.print()}>
-              <Printer aria-hidden="true" />
-              Print / Save PDF
-            </button>
-          </div>
-        </section>
-
-        {allBusinesses ? (
-          <p className="crm-rpt-hint">
-            This adds up every business. Pick one business in the header to build the report you send them.
-          </p>
-        ) : null}
-
-        {/* 1. Four numbers, each with how it moved. */}
-        <section className="crm-rpt-kpis" aria-label="Headline numbers">
-          <Kpi label="New leads" value={count(t.leadCount)}>
-            <Change now={t.leadCount} before={p.leadCount} short={previous.short} />
-          </Kpi>
-          <Kpi label="Jobs won" value={count(t.wonCount)}>
-            <Change now={t.wonCount} before={p.wonCount} short={previous.short} />
-          </Kpi>
-          <Kpi label="Revenue won" value={dollars(t.revenueCents)}>
-            <Change now={t.revenueCents} before={p.revenueCents} short={previous.short} />
-          </Kpi>
-          <Kpi
-            label="Back per $1 on ads"
-            value={backPerDollar(adTotals.roas)}
-            note={hasAds ? "No ad sales yet" : "No ad data"}
-          >
-            {adTotals.roas != null ? (
-              <Change now={adTotals.roas} before={prevAdTotals.roas} short={previous.short} />
-            ) : undefined}
-          </Kpi>
-        </section>
-
-        {/* 2. Where the leads came from, and the jobs they became. */}
-        <div className="crm-rpt-row">
-          <Panel icon={PieChart} title="Where leads came from">
-            {sources.length ? (
-              <ul className="crm-rpt-sources">
-                {sources.map((s) => (
-                  <li key={s.name}>
-                    <i style={{ background: s.color }} aria-hidden="true" />
-                    <span>{s.name}</span>
-                    <strong>{plural(s.leads, "lead")}</strong>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="crm-rpt-empty">No leads came in this {periodWord}.</p>
-            )}
-          </Panel>
-
-          <Panel icon={BadgeDollarSign} title="Jobs won" aside={wonJobs.length ? dollars(t.revenueCents) : undefined}>
-            {wonJobs.length ? (
-              <ul className="crm-rpt-jobs">
-                {wonJobs.slice(0, 6).map((lead) => (
-                  <li key={lead.id}>
-                    <span>
-                      {lead.firstName} {lead.lastName}
-                    </span>
-                    <strong>{dollars(lead.finalRevenueCents)}</strong>
-                  </li>
-                ))}
-                {wonJobs.length > 6 ? (
-                  <li className="crm-rpt-more">
-                    and {plural(wonJobs.length - 6, "more job")} in the printed report
-                  </li>
-                ) : null}
-              </ul>
-            ) : (
-              <p className="crm-rpt-empty">No jobs won from this {periodWord}&apos;s leads yet.</p>
-            )}
-          </Panel>
-        </div>
-
-        {/* 3. Ads, in one line. */}
-        {hasAds ? (
-          <section className="crm-panel crm-rpt-ads" aria-label="Ads">
-            <Megaphone aria-hidden="true" />
-            <p>
-              <strong>{dollars(adTotals.spendCents)}</strong> spent on ads <ArrowRight aria-hidden="true" />{" "}
-              <strong>{plural(adTotals.leads, "lead")}</strong> <ArrowRight aria-hidden="true" />{" "}
-              <strong>{dollars(adTotals.revenueCents)}</strong> earned
+            <label className={s.names}>
+              <input type="checkbox" checked={includeNames} onChange={(e) => setNameScope(e.target.checked ? selectedClientId : null)} />
+              Include customer names in PDF
+            </label>
+          </nav>
+          {coverage.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+          {invoices.error && (
+            <p role="alert">
+              {invoices.error}{" "}
+              <button className={s.link} onClick={invoices.retry}>
+                Retry
+              </button>
             </p>
-          </section>
-        ) : null}
+          )}
+          {tab === "Overview" && (
+            <>
+              <section className={s.metrics} aria-label="Headline numbers">
+                <Kpi label="New leads" value={count(t.leadCount)}>
+                  <Change now={t.leadCount} before={p.leadCount} short={previous.short} />
+                </Kpi>
+                <Kpi label="Jobs won" value={count(t.wonCount)}>
+                  <Change now={t.wonCount} before={p.wonCount} short={previous.short} />
+                </Kpi>
+                <Kpi label="Revenue won" value={dollars(t.revenueCents)}>
+                  <Change now={t.revenueCents} before={p.revenueCents} short={previous.short} />
+                </Kpi>
+                <Kpi
+                  label="Back per $1 on ads"
+                  value={backPerDollar(adTotals.roas)}
+                  note={!t.hasSpend ? "No spend data" : !adTotals.spendCents ? "No spend" : "No linked sales"}
+                >
+                  {adTotals.roas != null ? <Change now={adTotals.roas} before={prevAdTotals.roas} short={previous.short} /> : undefined}
+                </Kpi>
+              </section>
 
-        {/* 4. Notes that print with the report. */}
-        <Panel icon={NotebookPen} title="Notes for the client" aside="Prints with the report">
-          <textarea
-            className="crm-rpt-notes"
-            value={notes}
-            onChange={(event) => saveNotes(event.target.value)}
-            placeholder="What went well, and what you are changing next."
-            rows={4}
-            aria-label="Notes for this report"
-          />
-        </Panel>
+              <div className={s.split}>
+                <Trend key={current.label + selectedClientId} detail={d} prior={prior} />
+                <CreditSummary detail={d} open={() => setTab("Bookings")} />
+              </div>
+              <div className={s.pair}>
+                <section className={s.panel}>
+                  <header>
+                    <h3>Lead sources</h3>
+                    <small>{plural(t.leadCount, "lead")}</small>
+                  </header>
+                  {sources.length ? (
+                    <div className={s.scroll}>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Source</th>
+                            <th>Leads</th>
+                            <th>Won</th>
+                            <th>Revenue won</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {sources.map((row) => (
+                            <tr key={row.name}>
+                              <td>
+                                {row.name}
+                                <i className={s.meter} style={{ width: (row.leads / t.leadCount) * 100 + "%" }} />
+                              </td>
+                              <td>{row.leads}</td>
+                              <td>{row.won}</td>
+                              <td>{money(row.revenue)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className={s.empty}>No leads recorded.</p>
+                  )}
+                </section>
+                <section className={s.panel}>
+                  <header>
+                    <h3>Jobs won</h3>
+                    <small>{money(t.revenueCents)}</small>
+                  </header>
+                  {wonJobs.map((l) => (
+                    <div className={s.line} key={l.id}>
+                      <button className={s.link} onClick={() => openLead(l.id)}>
+                        {l.firstName} {l.lastName}
+                      </button>
+                      <small>{l.serviceRequested}</small>
+                      <strong>{money(l.finalRevenueCents)}</strong>
+                    </div>
+                  ))}
+                  {!wonJobs.length && <p className={s.empty}>No wins recorded for these leads.</p>}
+                  <p>Based on leads created during the selected period and their current status.</p>
+                </section>
+              </div>
+              <section className={s.panel}>
+                <header>
+                  <h3>Period comparison</h3>
+                  <small>As of {generated}</small>
+                </header>
+                <div className={s.scroll}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Measure</th>
+                        <th>{current.label}</th>
+                        <th>{previous.label}</th>
+                        <th>Change</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {keyRows.map((row) => (
+                        <tr key={row.label}>
+                          <td>{row.label}</td>
+                          <td>{row.now}</td>
+                          <td>{row.before}</td>
+                          <td data-tone={row.moved.tone}>{row.moved.text}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p>Appointments use the scheduled date. Online bookings use the date booked. A dash means the figure is unavailable.</p>
+              </section>
+            </>
+          )}
+          {tab === "Bookings" && (
+            <>
+              <div className={s.metrics}>
+                <Kpi label="Online bookings" value={num(d.count)} note="Confirmed in Square" />
+                <Kpi label="Booked value" value={money(d.booked)} note={d.priced + " with a USD price"} />
+                <Kpi label="Tracked bookings" value={num(d.tracked)} note="Seven-day click window" />
+                <Kpi label="Meta reported" value={num(d.meta)} note="Platform attribution" />
+              </div>
+              <div className={s.split}>
+                <section className={s.panel}>
+                  <header>
+                    <h3>Service performance</h3>
+                    <small>Booked prices</small>
+                  </header>
+                  {d.services.length ? (
+                    <div className={s.scroll}>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Service</th>
+                            <th>Bookings</th>
+                            <th>Tracked</th>
+                            <th>Value</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {d.services.map((row) => (
+                            <tr key={row.name}>
+                              <td>{row.name}</td>
+                              <td>{row.count}</td>
+                              <td>{row.tracked}</td>
+                              <td>{money(row.priced ? row.value : null)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className={s.empty}>No confirmed Square bookings.</p>
+                  )}
+                  <p>Service prices do not confirm payment. Meta uses its own attribution rules.</p>
+                </section>
+                <CreditSummary detail={d} />
+              </div>
+              <BookingRows key={selectedClientId} detail={d} open={openLead} />
+            </>
+          )}
+          {tab === "Advertising" && (
+            <>
+              <div className={s.metrics}>
+                <Kpi label="Total ad spend" value={money(d.spend)} note={money(d.manualSpend) + " entered manually"} />
+                <Kpi label="Meta clicks" value={num(d.clicks)} note="All reported clicks" />
+                <Kpi label="Cost per tracked booking" value={money(d.costPerTracked)} note="Meta spend only" />
+                <Kpi label="Back per $1 on ads" value={backPerDollar(adTotals.roas)} note="Won revenue linked to Meta" />
+              </div>
+              <section className={s.panel}>
+                <header>
+                  <h3>Meta campaigns</h3>
+                  <small>Excludes manual spend</small>
+                </header>
+                {t.ads.campaigns.length ? (
+                  <div className={s.scroll}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Campaign</th>
+                          <th>Spend</th>
+                          <th>Leads</th>
+                          <th>Cost / lead</th>
+                          <th>Won</th>
+                          <th>Revenue won</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {t.ads.campaigns.map((c) => (
+                          <tr key={c.campaignId}>
+                            <td>{c.campaignName}</td>
+                            <td>{money(c.spendCents)}</td>
+                            <td>{c.leads}</td>
+                            <td>{money(c.costPerLeadCents)}</td>
+                            <td>{c.won}</td>
+                            <td>{money(c.revenueCents)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className={s.empty}>No campaigns recorded in this period.</p>
+                )}
+                <p>Return uses revenue from won leads linked to a Meta campaign, divided by reported Meta spend.</p>
+              </section>
+              <div className={s.pair}>
+                <section className={s.panel}>
+                  <header>
+                    <h3>Website activity</h3>
+                  </header>
+                  <div className={s.line}>
+                    Daily visitors added together<strong>{num(d.visitors)}</strong>
+                  </div>
+                  <div className={s.line}>
+                    Booking attempts<strong>{num(d.attempts)}</strong>
+                  </div>
+                  <div className={s.line}>
+                    Confirmed Square bookings<strong>{num(d.count)}</strong>
+                  </div>
+                  <p>A returning visitor can count on multiple days. Square includes bookings from other channels.</p>
+                </section>
+                <section className={s.panel}>
+                  <header>
+                    <h3>Booking credit</h3>
+                  </header>
+                  <div className={s.line}>
+                    Matched Meta clicks<strong>{num(d.tracked)}</strong>
+                  </div>
+                  <div className={s.line}>
+                    Meta reported<strong>{num(d.meta)}</strong>
+                  </div>
+                  <p>These counts may overlap. Each uses a different attribution method.</p>
+                  <button className={s.link} onClick={() => setTab("Bookings")}>
+                    Review customer journeys
+                  </button>
+                </section>
+              </div>
+            </>
+          )}
+          {tab === "Payments" && (
+            <>
+              <div className={s.metrics}>
+                <Kpi
+                  label="Collected"
+                  value={money(d.collected)}
+                  note={invoiceData ? plural(d.invoiceRows.length, "paid invoice") : "Square invoices"}
+                />
+                <Kpi label="Booked value" value={money(d.booked)} note="Service prices only" />
+                <Kpi label="Revenue won" value={money(t.revenueCents)} note="From leads created in range" />
+                <Kpi label="Total ad spend" value={money(d.spend)} note="Meta and manual entries" />
+              </div>
+              {invoiceData && invoices.data && (
+                <section className={s.panel}>
+                  <header>
+                    <h3>Outstanding invoices</h3>
+                    <small>Current balances across all dates</small>
+                  </header>
+                  <div className={s.line}>
+                    Still due<strong>{money(invoices.data.totals.outstandingCents)}</strong>
+                  </div>
+                  <div className={s.line}>
+                    Of which overdue<strong>{money(invoices.data.totals.overdueCents)}</strong>
+                  </div>
+                </section>
+              )}
+              <section className={s.panel}>
+                <header>
+                  <h3>Paid Square invoices</h3>
+                  {canReadPayments && (
+                    <button className={s.link} onClick={openPayments}>
+                      Open Payments
+                    </button>
+                  )}
+                </header>
+                <p>Collections use the paid date. A job can also have a booking and an invoice, so these amounts are kept separate.</p>
+                {d.invoiceRows.length ? (
+                  <div className={s.scroll}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Invoice</th>
+                          <th>Customer</th>
+                          <th>Paid on</th>
+                          <th>Collected</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {d.invoiceRows.map((i) => (
+                          <tr key={i.id}>
+                            <td>
+                              {i.title}
+                              <small>{i.invoiceNumber}</small>
+                            </td>
+                            <td>{i.recipientName}</td>
+                            <td>{new Date(i.paidAt!).toLocaleDateString("en-US")}</td>
+                            <td>{money(i.paidCents)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className={s.empty}>
+                    {invoices.loading
+                      ? "Loading Square invoices…"
+                      : selectedClientId === "all"
+                        ? "Select a sub-account for invoice details."
+                        : !canReadPayments
+                          ? "Invoice details require Payments access."
+                          : !invoiceData
+                            ? "Invoice data unavailable."
+                            : "No paid USD invoices in this period."}
+                  </p>
+                )}
+              </section>
+            </>
+          )}
+          <section className={s.panel}>
+            <header>
+              <h3>Notes for the client</h3>
+              <small>Included in the summary and PDF</small>
+            </header>
+            <textarea
+              value={notes}
+              onChange={(e) => saveNotes(e.target.value)}
+              rows={3}
+              aria-label="Notes for this report"
+              placeholder="What changed this period, and what will you do next?"
+            />
+          </section>
+        </div>
       </div>
 
       {/* ===================== Print: a formal report ===================== */}
       <article className="crm-rpt-print" aria-hidden="true">
         <header className="crm-rpt-letterhead">
           <strong>{organizationName}</strong>
-          <span>Marketing report</span>
+          <span>{demo ? "Demo · Sample data" : "Performance report"}</span>
         </header>
         <section className="crm-rpt-title">
           <h1>{businessName}</h1>
@@ -531,9 +903,16 @@ export function ReportsView({
         <section className="crm-rpt-psection">
           <h2>Summary</h2>
           <p className="crm-rpt-pheadline">{headline}</p>
+          {coverage.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+          <p>
+            Service prices, won revenue and invoice payments may overlap. They are shown separately. Tracked bookings require a matched Meta
+            click within seven days.
+          </p>
         </section>
 
-        <section className="crm-rpt-psection">
+        <section className="crm-rpt-psection crm-rpt-results">
           <h2>Key results</h2>
           <table className="crm-rpt-ptable">
             <thead>
@@ -582,7 +961,7 @@ export function ReportsView({
                 </tbody>
               </table>
             ) : (
-              <p>No leads came in this {periodWord}.</p>
+              <p>No leads came in this period.</p>
             )}
           </section>
           <section className="crm-rpt-psection">
@@ -605,7 +984,7 @@ export function ReportsView({
                 </tbody>
               </table>
             ) : (
-              <p>No leads came in this {periodWord}.</p>
+              <p>No leads came in this period.</p>
             )}
           </section>
         </div>
@@ -650,7 +1029,7 @@ export function ReportsView({
           </section>
         ) : null}
 
-        {wonJobs.length ? (
+        {includeNames && wonJobs.length ? (
           <section className="crm-rpt-psection">
             <h2>Jobs won</h2>
             <table className="crm-rpt-ptable">
@@ -684,6 +1063,31 @@ export function ReportsView({
           </section>
         ) : null}
 
+        {d.services.length > 0 && (
+          <section className="crm-rpt-psection">
+            <h2>Square services</h2>
+            <table className="crm-rpt-ptable">
+              <thead>
+                <tr>
+                  <th>Service</th>
+                  <th>Bookings</th>
+                  <th>Tracked</th>
+                  <th>Service value</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.services.map((row) => (
+                  <tr key={row.name}>
+                    <td>{row.name}</td>
+                    <td>{row.count}</td>
+                    <td>{row.tracked}</td>
+                    <td>{money(row.priced ? row.value : null)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
         {notes.trim() ? (
           <section className="crm-rpt-psection">
             <h2>Notes and next steps</h2>
@@ -693,8 +1097,8 @@ export function ReportsView({
 
         <footer className="crm-rpt-pfoot">
           <span>
-            Counts leads that came in during {periodTitle}, with their status as of {generated}. Ad
-            figures come from the connected Meta ad account; revenue is what was recorded on won jobs.
+            Counts leads that came in during {periodTitle}, with their status as of {generated}. Total ad spend includes manual entries.
+            Return per dollar uses Meta spend and revenue from won leads linked to Meta campaigns.
           </span>
           <span>Prepared by {organizationName}</span>
         </footer>
