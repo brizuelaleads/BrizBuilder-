@@ -1,18 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Landmark, Unplug } from "lucide-react";
-import type {
-  CrmAppointment,
-  CrmClient,
-  CrmLead,
-  CrmProviderConnection,
-  CrmRole,
-} from "../../db/crm";
+import { Landmark, Settings2, Unplug } from "lucide-react";
+import type { CrmAppointment, CrmClient, CrmLead, CrmProviderConnection, CrmRole } from "../../db/crm";
 import { SquareWorkspace, type SquareScopeChoice } from "./payments/SquareWorkspace";
 import { StripeEmbeddedWorkspace } from "./payments/StripeEmbeddedWorkspace";
 import styles from "./payments/Payments.module.css";
-import { PageSection, frame } from "./PageSections";
+import { Drawer } from "./payments/Drawer";
 import { Badge, dateTime } from "./ui";
 
 type Provider = "square" | "stripe";
@@ -26,20 +20,10 @@ const PROVIDERS: { id: Provider; label: string }[] = [
   { id: "stripe", label: "Stripe" },
 ];
 
+type Mutate = (input: Record<string, unknown>, success: string) => Promise<unknown>;
 
-type Mutate = (
-  input: Record<string, unknown>,
-  success: string,
-) => Promise<unknown>;
-
-function clientChoice(
-  clients: CrmClient[],
-  selectedClientId: string,
-  local: string,
-) {
-  return selectedClientId !== "all"
-    ? selectedClientId
-    : local || clients[0]?.id || "";
+function clientChoice(clients: CrmClient[], selectedClientId: string, local: string) {
+  return selectedClientId !== "all" ? selectedClientId : local || clients[0]?.id || "";
 }
 
 function setupLabel(status: string) {
@@ -58,10 +42,7 @@ function setupTone(status: string): "green" | "orange" | "red" | "blue" {
   return "orange";
 }
 
-function verificationLabel(
-  detailsSubmitted: boolean | null,
-  pendingVerificationCount: number | null,
-) {
+function verificationLabel(detailsSubmitted: boolean | null, pendingVerificationCount: number | null) {
   if (!detailsSubmitted) return "Setup needed";
   if ((pendingVerificationCount ?? 0) > 0) return "Under review";
   return "Complete";
@@ -76,7 +57,6 @@ export function PaymentsView({
   organizationName,
   leads,
   appointments,
-  range,
   mutate,
 }: {
   clients: CrmClient[];
@@ -87,13 +67,11 @@ export function PaymentsView({
   organizationName: string;
   leads: CrmLead[];
   appointments: CrmAppointment[];
-  range: string;
   mutate: Mutate;
 }) {
   // The agency's own account is offered only to its owners, and only while no
   // single business is selected in the workspace switcher.
-  const canUseAgency =
-    isAgency && AGENCY_OWNER_ROLES.includes(viewerRole) && selectedClientId === "all";
+  const canUseAgency = isAgency && AGENCY_OWNER_ROLES.includes(viewerRole) && selectedClientId === "all";
   const [localClient, setLocalClient] = useState(clients[0]?.id ?? "");
   // Returning from Square's sign-in for the agency account lands back on it.
   // Read after mount: the server render cannot see the URL, so reading it
@@ -108,11 +86,7 @@ export function PaymentsView({
   }, [canUseAgency]);
   const [provider, setProvider] = useState<Provider>("square");
   const agencySelected = canUseAgency && localClient === AGENCY_SCOPE;
-  const clientId = clientChoice(
-    clients,
-    selectedClientId,
-    localClient === AGENCY_SCOPE ? "" : localClient,
-  );
+  const clientId = clientChoice(clients, selectedClientId, localClient === AGENCY_SCOPE ? "" : localClient);
   const client = clients.find((item) => item.id === clientId);
   const squareScope: SquareScopeChoice | null = agencySelected
     ? { kind: "agency", label: organizationName }
@@ -121,24 +95,13 @@ export function PaymentsView({
       : null;
   // Stripe's connect flow is agency-run, so a client login sees Square only.
   const activeProvider: Provider = isAgency ? provider : "square";
-  const connection = connections.find(
-    (item) => item.clientId === clientId && item.provider === "stripe",
-  );
+  const connection = connections.find((item) => item.clientId === clientId && item.provider === "stripe");
   const isLinked = Boolean(connection?.isLinked);
-  const connectionBlocked = [
-    "disconnecting",
-    "deauthorization_pending",
-    "revoked",
-  ].includes(connection?.status.toLowerCase() ?? "");
-  const canOpenSecureTools = [
-    "LB_OWNER",
-    "SUPER_ADMIN",
-    "AGENCY_OWNER",
-    "CLIENT_OWNER",
-  ].includes(viewerRole);
-  const setupStatus =
-    connection?.setupStatus ??
-    (connection?.isActive ? "ready" : "setup_required");
+  const connectionBlocked = ["disconnecting", "deauthorization_pending", "revoked"].includes(
+    connection?.status.toLowerCase() ?? "",
+  );
+  const canOpenSecureTools = ["LB_OWNER", "SUPER_ADMIN", "AGENCY_OWNER", "CLIENT_OWNER"].includes(viewerRole);
+  const setupStatus = connection?.setupStatus ?? (connection?.isActive ? "ready" : "setup_required");
 
   async function refreshStripe() {
     await mutate(
@@ -151,68 +114,81 @@ export function PaymentsView({
     );
   }
 
-  return (
-    <div className="crm-view crm-payments-view">
-      <section className="crm-page-heading crm-payments-heading">
-        <div>
-          <p>INVOICES AND PAYMENTS</p>
-          <h2>Payments</h2>
-          <span>
-            What you have made, what you are owed, and who still has to pay.
-          </span>
-        </div>
-        {selectedClientId === "all" ? (
-          <label className="crm-phone-client-picker">
-            <span>Business</span>
-            <select
-              value={agencySelected ? AGENCY_SCOPE : clientId}
-              onChange={(event) => setLocalClient(event.target.value)}
-            >
-              {canUseAgency ? (
-                <option value={AGENCY_SCOPE}>{organizationName} (your agency)</option>
-              ) : null}
-              {clients.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.businessName}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-      </section>
-
+  const [stripeSettings, setStripeSettings] = useState(false);
+  const picker = (
+    <>
+      {selectedClientId === "all" ? (
+        <label className={styles.picker}>
+          <span>Business</span>
+          <select
+            value={agencySelected ? AGENCY_SCOPE : clientId}
+            onChange={(event) => setLocalClient(event.target.value)}
+          >
+            {canUseAgency ? <option value={AGENCY_SCOPE}>{organizationName} (your agency)</option> : null}
+            {clients.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.businessName}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       {isAgency ? (
-        <div className="crm-tabs crm-payments-providers" role="tablist" aria-label="Payment provider">
+        <div className={styles.segment} role="group" aria-label="Payment provider">
           {PROVIDERS.map((item) => (
             <button
               key={item.id}
               type="button"
-              role="tab"
-              aria-selected={activeProvider === item.id}
+
+              aria-pressed={activeProvider === item.id}
               className={activeProvider === item.id ? "active" : undefined}
-              onClick={() => setProvider(item.id)}
+              onClick={() => {
+                setStripeSettings(false);
+                setProvider(item.id);
+              }}
             >
               {item.label}
             </button>
           ))}
         </div>
       ) : null}
+    </>
+  );
 
+  return (
+    <div className={`crm-view crm-payments-view ${styles.root}`}>
+      {(activeProvider !== "square" || !squareScope) && (
+        <div className={styles.bar}>
+          {picker}
+          {activeProvider === "stripe" && isLinked && !agencySelected && client && (
+            <button className={styles.control} onClick={() => setStripeSettings(true)}>
+              <Settings2 /> Stripe settings
+            </button>
+          )}
+        </div>
+      )}
       {activeProvider === "square" ? (
         squareScope ? (
           <SquareWorkspace
             key={squareScope.kind === "agency" ? AGENCY_SCOPE : squareScope.clientId}
+            picker={picker}
             scope={squareScope}
-            leads={squareScope.kind === "client" ? leads.filter((lead) => lead.clientId === squareScope.clientId) : []}
-            appointments={squareScope.kind === "client" ? appointments.filter((item) => item.clientId === squareScope.clientId) : []}
-            range={range}
+            leads={
+              squareScope.kind === "client"
+                ? leads.filter((lead) => lead.clientId === squareScope.clientId)
+                : []
+            }
+            appointments={
+              squareScope.kind === "client"
+                ? appointments.filter((item) => item.clientId === squareScope.clientId)
+                : []
+            }
           />
         ) : (
           <section className="crm-empty-state">
             <h3>Add a client first</h3>
             <p>
-              Every payment account belongs to exactly one business and is
-              never shared with another client.
+              Every payment account belongs to exactly one business and is never shared with another client.
             </p>
           </section>
         )
@@ -225,8 +201,7 @@ export function PaymentsView({
         <section className="crm-empty-state">
           <h3>Add a client first</h3>
           <p>
-            Every Stripe connection belongs to exactly one business and is
-            never shared with another client.
+            Every Stripe connection belongs to exactly one business and is never shared with another client.
           </p>
         </section>
       ) : !isLinked ? (
@@ -255,65 +230,67 @@ export function PaymentsView({
             <div className="crm-stripe-mode-note" role="note">
               <strong>Test mode is on.</strong>
               <span>
-                No real money moves while this connection uses Stripe test
-                keys. This is the safe place to learn the workflow.
+                No real money moves while this connection uses Stripe test keys. This is the safe place to
+                learn the workflow.
               </span>
             </div>
           ) : null}
 
           {connection?.lastError && !connectionBlocked ? (
-            <div
-              className={`crm-stripe-attention ${setupTone(setupStatus)}`}
-              role="status"
-            >
+            <div className={`crm-stripe-attention ${setupTone(setupStatus)}`} role="status">
               <strong>{setupLabel(setupStatus)}</strong>
               <span>{connection.lastError}</span>
               {(connection.currentlyDueCount ?? 0) > 0 ? (
                 <small>
                   {connection.currentlyDueCount} secure Stripe{" "}
-                  {connection.currentlyDueCount === 1 ? "item" : "items"} to
-                  finish
+                  {connection.currentlyDueCount === 1 ? "item" : "items"} to finish
                 </small>
               ) : null}
             </div>
           ) : null}
 
-          <div className={`${frame.page} ${styles.page}`}>
-            <PageSection title="Money" description="Balances, payments and payouts, straight from Stripe.">
-              {!connectionBlocked && canOpenSecureTools ? (
-                <StripeEmbeddedWorkspace
-                  key={clientId}
-                  clientId={clientId}
-                  setupStatus={setupStatus}
-                  onRefresh={refreshStripe}
-                />
-              ) : !canOpenSecureTools ? (
-                <section className="crm-stripe-owner-gate">
-                  <strong>Financial tools are owner-only</strong>
-                  <p>
-                    An agency owner or this business&apos;s client owner can open
-                    Stripe payment and payout information.
-                  </p>
-                </section>
-              ) : null}
-            </PageSection>
-
-            <PageSection title="Stripe account" description="Stripe collects the money and pays it out.">
-              <div className={frame.split}>
+          <div className={`${styles.page}`}>
+            {!connectionBlocked && canOpenSecureTools ? (
+              <StripeEmbeddedWorkspace
+                key={clientId}
+                clientId={clientId}
+                setupStatus={setupStatus}
+                onRefresh={refreshStripe}
+              />
+            ) : !canOpenSecureTools ? (
+              <section className="crm-stripe-owner-gate">
+                <strong>Financial tools are owner-only</strong>
+                <p>
+                  An agency owner or this business&apos;s client owner can open Stripe payment and payout
+                  information.
+                </p>
+              </section>
+            ) : null}
+            {stripeSettings && (
+              <Drawer title="Stripe settings" onClose={() => setStripeSettings(false)}>
                 <section className={`crm-panel ${styles.account}`}>
                   <header>
-                    <h3><Landmark aria-hidden="true" />Connected account</h3>
+                    <h3>
+                      <Landmark aria-hidden="true" />
+                      Connected account
+                    </h3>
                     <Badge tone={setupTone(setupStatus)}>{setupLabel(setupStatus)}</Badge>
                   </header>
                   <div className={styles.who}>
-                    <span className="crm-provider-logo stripe" aria-hidden="true">S</span>
+                    <span className="crm-provider-logo stripe" aria-hidden="true">
+                      S
+                    </span>
                     <div>
                       <strong>{connection?.accountLabel ?? "Connected Stripe account"}</strong>
                       <small>
                         {client.businessName}, {connection?.livemode === true ? "live mode" : "test mode"}
                       </small>
                     </div>
-                    <button type="button" className="crm-button-secondary" onClick={() => void refreshStripe()}>
+                    <button
+                      type="button"
+                      className="crm-button-secondary"
+                      onClick={() => void refreshStripe()}
+                    >
                       Refresh status
                     </button>
                   </div>
@@ -359,11 +336,14 @@ export function PaymentsView({
                 </section>
                 <section className={`crm-panel ${styles.leave}`}>
                   <header>
-                    <h3><Unplug aria-hidden="true" />Disconnect Stripe</h3>
+                    <h3>
+                      <Unplug aria-hidden="true" />
+                      Disconnect Stripe
+                    </h3>
                   </header>
                   <p>
-                    This revokes BrizBuilder&apos;s access. It does not close the
-                    business&apos;s Stripe account or stop Stripe itself.
+                    This revokes BrizBuilder&apos;s access. It does not close the business&apos;s Stripe
+                    account or stop Stripe itself.
                   </p>
                   <div>
                     <button
@@ -388,12 +368,11 @@ export function PaymentsView({
                     </button>
                   </div>
                 </section>
-              </div>
-            </PageSection>
+              </Drawer>
+            )}
           </div>
         </>
       )}
-
     </div>
   );
 }

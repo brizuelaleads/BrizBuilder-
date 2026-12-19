@@ -1,33 +1,8 @@
-/* Cards that belong to the Payments tab. The page frame is PageSections. */
-
-.title { display: flex; align-items: center; gap: 10px; }
-.title svg { flex: none; width: 18px; height: 18px; color: var(--crm-muted); }
-.when { font-size: 12px; color: var(--crm-muted); }
 :global(#crm-app) .page { margin-top: 12px; }
 :global(#crm-app) .page :global(.crm-panel) { overflow: hidden; border-radius: 8px; }
 :global(#crm-app) .page :global(.crm-panel) > header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--crm-line); }
 :global(#crm-app) .page :global(.crm-panel) > header h3 { display: flex; align-items: center; gap: 10px; margin: 0; }
 :global(#crm-app) .page :global(.crm-panel) > header h3 > svg { flex: none; width: 18px; height: 18px; color: var(--crm-muted); }
-
-/* Still to collect: the one number, then what makes it up. */
-.collect { display: flex; flex-direction: column; overflow: hidden; }
-.owed { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; padding: 24px; background: var(--crm-subtle); border-bottom: 1px solid var(--crm-line); }
-.owed > span { font-size: 14px; line-height: 20px; color: var(--crm-muted); }
-.owed > strong { font-size: 40px; line-height: 48px; font-weight: 650; letter-spacing: -.03em; color: var(--crm-ink); }
-.owed > em { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 8px; padding: 3px 12px 3px 8px; border-radius: 999px; background: var(--crm-card); color: var(--crm-muted); font-size: 14px; line-height: 22px; font-style: normal; }
-.owed > em svg { flex: none; width: 15px; height: 15px; }
-.owed > em.good { background: #e3f4ea; color: #14613a; }
-.owed > em.bad { background: #fdebee; color: #a11d32; }
-.owed > small { font-size: 12px; line-height: 18px; color: var(--crm-muted); }
-.lines { margin: 0; padding: 4px 24px; }
-.lines > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 12px 0; }
-.lines > div + div { border-top: 1px solid var(--crm-line); }
-.lines dt { font-size: 13px; line-height: 20px; font-weight: 500; color: var(--crm-ink); }
-.lines dd { margin: 0; font-size: 12px; line-height: 18px; color: var(--crm-muted); overflow-wrap: anywhere; }
-.lines dt + dd { grid-column: 2; grid-row: 1 / 3; font-size: 18px; line-height: 26px; font-weight: 600; color: var(--crm-ink); font-variant-numeric: tabular-nums; }
-.lines dt + dd.late { color: #a11d32; }
-
-/* Figures side by side with a rule between them, one grid for every card. */
 .cells { display: grid; grid-template-columns: repeat(var(--cells, 4), minmax(0, 1fr)); margin: 0; }
 .cells > div { min-width: 0; padding: 18px 24px; border-left: 1px solid var(--crm-line); }
 .cells > div:first-child { border-left: 0; }
@@ -54,40 +29,7 @@
 .foot > p { flex: 1 1 320px; margin: 0; font-size: 12px; line-height: 18px; color: var(--crm-muted); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* Recurring clients takes the narrow column, so each plan stacks. */
-:global(#crm-app) .narrow { display: flex; flex-direction: column; }
-:global(#crm-app) .narrow li { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
-:global(#crm-app) .narrow :global(.crm-square-plan-amount) { text-align: right; }
-:global(#crm-app) .narrow :global(.crm-square-plan-next) { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 6px; }
-:global(#crm-app) .narrow li :global(.crm-square-actions) { grid-column: 1 / -1; text-align: left; white-space: normal; }
-:global(#crm-app) .narrow li :global(.crm-square-actions) button { margin: 0 6px 0 0; }
-/* Row buttons are the small kind, so a full row fits a laptop. */
-:global(#crm-app) .page :global(.crm-square-actions) :is(a, button) { --btn-h: 32px; --btn-px: 11px; --btn-fs: 12px; --btn-icon: 13px; min-height: 32px; height: 32px; padding: 0 11px; border-radius: 999px; vertical-align: middle; }
-:global(#crm-app) .narrow :global(.crm-square-recurring-empty) { margin: auto 0; }
-.quiet { margin: 0; padding: 18px 24px; font-size: 13px; line-height: 20px; color: var(--crm-muted); }
-.waiting { display: flex; flex-direction: column; }
-.waiting > .quiet { margin: auto 0; }
 :global(#crm-app) .connect { max-width: none; border-top: 1px solid var(--crm-line); border-radius: 8px; box-shadow: none; }
-
-:global(#crm-app[data-theme="glass"]) .owed { background: rgb(255 255 255 / 5%); }
-:global(#crm-app[data-theme="glass"]) .owed > em { background: rgb(255 255 255 / 8%); }
-:global(#crm-app[data-theme="glass"]) .owed > em.good { background: rgb(43 196 138 / 16%); color: #7fe3b5; }
-:global(#crm-app[data-theme="glass"]) .owed > em.bad { background: rgb(244 63 94 / 18%); color: #fda4af; }
-:global(#crm-app[data-theme="glass"]) .lines dt + dd.late { color: #fda4af; }
-:global(#crm-app[data-theme="glass"]) .page :global(.crm-panel) { border-radius: 16px; }
-
-@media (min-width: 601px) {
-  @container (max-width: 1080px) {
-    :global(#crm-app) .page :global(.crm-square-table) :is(th, td) { padding-inline: 9px; }
-    :global(#crm-app) .page :global(.crm-square-cell-invoice) { min-width: 150px; }
-    :global(#crm-app) .page :global(.crm-square-table) :global(.crm-square-actions) :is(a, button) { margin-left: 3px; --btn-px: 9px; padding: 0 9px; }
-  }
-  @container (max-width: 900px) {
-    :global(#crm-app) .page :global(.crm-square-table) { min-width: 0; }
-    :global(#crm-app) .page :global(.crm-square-table) :global(.crm-square-actions) { min-width: 150px; white-space: normal; }
-    :global(#crm-app) .page :global(.crm-square-table) :global(.crm-square-actions) :is(a, button) { margin-block: 2px; }
-  }
-}
 @container (max-width: 760px) {
   .cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cells > div { border-left: 1px solid var(--crm-line); border-top: 1px solid var(--crm-line); }
@@ -96,9 +38,179 @@
   .cells > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 @container (max-width: 560px) {
-  .owed, .who { padding: 20px; }
-  .cells > div, .foot, .quiet, .lead, .lines { padding-inline: 20px; }
+  .who { padding: 20px; }
+  .cells > div, .foot, .quiet, .lead { padding-inline: 20px; }
   .leave > p, .leave > div { padding-inline: 20px; }
   .who { flex-wrap: wrap; }
   .who > a, .who > button { margin-left: 0; }
 }
+
+.quiet {padding:16px;color:var(--crm-muted)}
+:global(#crm-app) .root.root {
+ container-type:inline-size;
+ grid-template-columns:minmax(0,1fr);
+ font-variant-numeric:tabular-nums;
+ gap:16px;
+ --muted:var(--crm-muted);
+ --line:var(--crm-line);
+ --accent:var(--crm-accent);
+ --paper:var(--crm-card);
+ --danger:#b13226;
+ & :is(.bar,.overview,.toolbar,.filters,.table,.alert,.empty,.details) button {
+   height:auto; min-height:32px; width:auto; padding:0 9px; border:0; border-radius:6px; background:transparent; color:inherit; box-shadow:none; font:500 13px/1.4 var(--crm-font-heading);gap:7px;transform:none;
+   &:hover {background:var(--crm-subtle)}
+ }
+ & button:focus-visible, & .plot:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+ & :is(.bar,.tools,.filters,.details,.page) :is(select,input,.control,.primary), & .control {
+   padding:0 11px; min-height:34px;height:34px;width:auto;max-width:100%;border:1px solid var(--line);background:var(--paper);color:var(--crm-ink);font:500 13px var(--crm-font-heading);border-radius:7px;box-shadow:0 1px 2px #131b2908;
+ }
+ & :is(.bar,.tools,.filters) select {appearance:auto;background-image:none}
+ & :is(.bar,.details) button.primary {background:var(--accent);color:var(--crm-on-accent,#fff);border-color:transparent}
+ & button.primary:hover {filter:brightness(.94)}
+ & :is(.bar,.tools,.alert,.table,.details) svg {width:16px;height:16px;flex:none}
+ & :is(.segment,.period) button {min-height:27px;color:var(--muted);font-size:12px;padding:0 10px;border-radius:5px}
+ & :is(.segment,.period) button[aria-pressed=true] {background:var(--paper);color:var(--crm-ink);box-shadow:0 1px 3px #1012281c,0 0 0 1px #1012280a}
+ & .modes button {padding:0;color:var(--muted);font-weight:550;font-size:14px}
+ & .modes button[aria-pressed=true] {color:var(--crm-ink)}
+ & .modes button[aria-pressed=true]:before {content:"";width:7px;height:7px;border-radius:50%;background:var(--accent)}
+ & .summary button {display:grid;grid-template-columns:1fr auto;gap:4px;align-content:center;text-align:left;padding:14px 22px;border-radius:0;white-space:normal;overflow-wrap:anywhere}
+ & .summary button + button {border-top:1px solid var(--line)}
+ & .summary button:has(strong) {grid-template-columns:1fr;flex:1}
+ & .summary button span {display:flex;justify-content:space-between;align-items:center;color:var(--muted)}
+ & .summary svg {width:15px;height:15px}
+ & .summary strong {font-size:25px;letter-spacing:-.04em;font-weight:600;line-height:1.2}
+ & .summary small {font-size:12px;color:var(--muted);font-weight:400}
+ & .warn, & .warn strong {color:var(--danger)}
+ & .tabs button {padding:0;min-height:52px;border-radius:0;color:var(--muted);border-bottom:2px solid transparent}
+ & .tabs button[aria-pressed=true] {color:var(--crm-ink);border-color:var(--accent);font-weight:600}
+ & .tabs button:hover,& .modes button:hover {color:var(--accent);background:none}
+ & .toolbar .tools .search input {padding-left:32px;width:100%;font-weight:400}
+ & .sort select {padding:0;position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+ & .alert button,& .empty button,& .filters button {text-decoration:underline;text-underline-offset:3px;padding:0 4px;font-size:12px}
+ & .table button {padding:0;width:32px;color:var(--muted)}
+ & .table button svg {width:19px;height:19px}
+ & .drawer :is(.actions button,.actions a) {padding:0 12px;height:34px;min-height:34px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:inherit;display:inline-flex;align-items:center;gap:6px;font-size:13px}
+ & .drawer .actions :global(.danger){color:var(--danger)}
+}
+:global(#crm-app[data-theme=glass]) .root.root {--danger:#ffad9e;--paper:#202435}
+.bar,.tools,.toolbar,.filters,.alert,.modes,.tabs,.segment,.period,.picker,.person {display:flex;align-items:center;gap:8px}
+.bar,.toolbar,.filters,.alert {flex-wrap:wrap}
+.bar,.toolbar {justify-content:space-between}
+.bar>.tools {margin-left:auto}
+.picker {color:var(--muted);font-size:12px;max-width:min(100%,320px)}
+.picker select {min-width:0}
+.segment,.period {padding:3px;background:var(--crm-subtle);border-radius:7px;gap:2px}
+.overview,.activity,.loading {border:1px solid var(--line);border-radius:11px;background:var(--paper);box-shadow:0 2px 4px #10182b03;min-width:0}
+.overview {display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,30%)}
+.analytics {padding:18px 24px 16px;min-width:0}
+.analytics:only-child {grid-column:1/-1}
+.modes {gap:18px}
+.figure {font-size:clamp(30px,3.5cqw,40px);line-height:1.16;letter-spacing:-.05em;font-weight:620;margin:5px 0 0;overflow-wrap:anywhere}
+.caption,.axis,.sources span,.empty span {color:var(--muted);font-size:12px}
+.summary {display:flex;flex-direction:column;border-left:1px solid var(--line);background:color-mix(in srgb,var(--crm-subtle) 34%,transparent)}
+.plot {position:relative;height:112px;color:var(--accent);cursor:crosshair;margin:10px 3px 4px}
+.plot svg {width:100%;height:100%;display:block}
+.plot i {position:absolute;transform:translate(-50%,-50%);width:10px;height:10px;border:2px solid var(--paper);background:currentColor;border-radius:50%;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 12%,transparent)}
+.tip {position:absolute;top:0;pointer-events:none;background:#1a1a23;color:white;font-size:12px;line-height:19px;padding:8px 12px;border-radius:6px;box-shadow:0 4px 15px #12122621}
+.axis {display:flex;justify-content:space-between;font-size:11px}
+.sources {display:flex;border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.sources div {flex:1;display:grid;gap:2px;overflow-wrap:anywhere}
+.sources div+div {border-left:1px solid var(--line);padding-left:5%}
+.sources b {font-weight:600;font-size:15px}
+.blank,.loading,.empty {display:flex;align-items:center;justify-content:center;gap:8px;color:var(--muted);font-size:13px;text-align:center;padding:22px}
+.blank {min-height:100px}
+.empty {flex-direction:column;gap:5px}
+.empty b {color:var(--crm-ink);font-size:14px}
+.empty svg,.blank svg {width:19px;height:19px}
+.loading {min-height:220px;background:linear-gradient(100deg,var(--paper),var(--crm-subtle),var(--paper))}
+.toolbar {padding:0 18px;border-bottom:1px solid var(--line)}
+.viewPicker {display:none}
+.tabs {gap:20px;overflow:auto;scrollbar-width:thin}
+.toolbar .tools {margin:8px 0}
+.search {display:block;position:relative;width:190px;min-width:0}
+.search svg {position:absolute;top:50%;transform:translateY(-50%);pointer-events:none;left:10px;color:var(--muted)}
+.sort {display:grid;place-items:center;border-radius:7px;position:relative;width:34px;height:34px;border:1px solid var(--line);flex:none}
+.sort:focus-within {outline:2px solid var(--accent)}
+.filters,.alert {padding:7px 18px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.alert {background:color-mix(in srgb,#ffbd40 8%,transparent);color:var(--crm-ink)}
+.alert svg {color:#bc7713}
+.alert button {margin-left:auto}
+.table {width:100%;table-layout:fixed;border-collapse:collapse;text-align:left;font-size:13px;line-height:19px}
+.table th {font-size:12px;color:var(--muted);background:color-mix(in srgb,var(--crm-subtle) 55%,transparent);font-weight:500;padding:8px 12px;text-align:left}
+.table th:first-child {width:27%}
+.table th:nth-child(2){width:25%}
+.table th:nth-child(5){width:14%}
+.table th:last-child {width:56px}
+.table td {border-top:1px solid var(--line);padding:10px 12px;vertical-align:middle;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.table :is(th,td):first-child {padding-left:18px}
+.table :is(th,td):nth-child(3){text-align:right;padding-right:24px}
+.table b {font-weight:590}
+.table small,.person b {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.table small {font-size:12px;color:var(--muted)}
+.table tbody tr {cursor:pointer;transition:background .14s}
+.table tbody tr:hover,.table tbody tr:focus-within {background:var(--crm-subtle)}
+.person div {min-width:0}
+.person i {display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--crm-subtle);font:600 11px var(--crm-font-heading);flex:none;color:var(--muted)}
+.drawer {width:min(510px,100%);max-width:100%;max-height:100dvh;height:100dvh;margin:0 0 0 auto;background:var(--crm-canvas);color:var(--crm-ink);padding:0;border:none;overscroll-behavior:contain;container-type:inline-size}
+.drawer::backdrop {background:#11152450}
+:global(#crm-app) .drawer .page {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:16px;padding:20px;margin:0;min-height:100%;overflow-wrap:anywhere}
+.drawer .bar h2 {font-size:19px;font-weight:600}
+.drawer .bar button {margin-left:auto}
+.drawer :global(.crm-panel) header {flex-wrap:wrap;gap:8px;padding:14px}
+.details {display:grid;justify-items:start;gap:12px;font-size:14px}
+.details strong {font-size:30px}
+.details .actions {border-top:1px solid var(--line);padding-top:14px;width:100%}
+@container(max-width:940px){
+ .toolbar {gap:0}
+ .toolbar .tools {width:100%;display:flex}
+ .toolbar .tools .search {flex:1;width:auto;max-width:none}
+ .table th:first-child {width:24%}
+ .table th:nth-child(2){width:22%}
+ .table :is(th,td):nth-child(3){padding-right:10px}
+}
+@container(max-width:760px){
+ .overview {grid-template-columns:minmax(0,1fr)}
+ .analytics {padding:14px}
+ .summary {display:grid;grid-template-columns:1fr 1fr;border:0;border-top:1px solid var(--line)}
+ :global(#crm-app) .root.root .summary button {padding:12px 14px;display:grid;grid-template-columns:1fr;border:0}
+ :global(#crm-app) .root.root .summary button:nth-child(even){border-left:1px solid var(--line)}
+ :global(#crm-app) .root.root .summary button:nth-child(n+3){border-top:1px solid var(--line);grid-template-columns:1fr auto}
+ .summary button:nth-child(3):last-child {grid-column:1/-1}
+ :global(#crm-app) .root.root .summary strong {font-size:21px}
+ .table,.table tbody {display:block}
+ .table thead {display:none}
+ .table tbody tr {display:grid;grid-template-columns:minmax(0,1fr) auto 32px;align-items:center;gap:3px 7px;padding:12px;border-top:1px solid var(--line)}
+ .table tbody tr td {padding:0;border:none;white-space:normal;overflow-wrap:anywhere}
+ .table td:first-child {grid-column:1;grid-row:1}
+ .person i,.person small {display:none}
+ .table td:nth-child(2){grid-column:1;grid-row:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .table td:nth-child(3){grid-column:2;grid-row:1;text-align:right}
+ .table td:nth-child(4){grid-column:2;grid-row:2;text-align:right;font-size:12px}
+ .table td:nth-child(5){grid-column:1/3;grid-row:3;font-size:12px;color:var(--muted);display:flex;flex-direction:row-reverse;justify-content:start;gap:4px}
+ .table td:last-child {grid-column:3;grid-row:1/3}
+ .toolbar,.filters,.alert {padding-inline:12px}
+ .tabs {gap:16px}
+}
+@container(max-width:520px){
+ .bar .control span,.tabs {display:none}
+ :global(#crm-app) .root.root .toolbar .viewPicker {display:block;appearance:auto;background:none;border:none;border-radius:0;width:100%;height:38px;min-height:38px;padding:0;color:var(--crm-ink);font:600 14px var(--crm-font-heading)}
+ .toolbar .tools {margin-top:0}
+ .toolbar .tools .search input {min-width:0}
+ .summary button span {font-size:12px}
+ .picker {flex-basis:100%}
+ .analytics .bar {gap:3px}
+ .modes {gap:10px}
+ .plot {height:82px}
+ .sources div+div {padding-left:8px}
+ .sources b {font-size:13px}
+ .sources span {font-size:11px}
+ :global(#crm-app) .root.root .period button {padding:0 5px;font-size:11px}
+ :global(#crm-app) .root.root .segment button {padding:0 6px}
+ :global(#crm-app) .root.root .modes button {font-size:12px}
+ :global(#crm-app) .root.root .bar :is(.control,.primary){padding:0 8px}
+}
+
+.activity {scroll-margin-top:96px}
+:global(#crm-app) .root.root .drawer .page>.bar {position:sticky;top:0;z-index:2;background:var(--crm-canvas);padding-block:10px;margin-top:-10px}
+:global(#crm-app) .root.root .drawer .page :global(.crm-panel) {min-width:0}
+:global(#crm-app) .root.root .drawer .page :global(.crm-panel) :is(button,a) {max-width:100%;white-space:normal}

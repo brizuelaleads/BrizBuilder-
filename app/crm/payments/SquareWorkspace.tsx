@@ -1,31 +1,49 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
-import { Check, ExternalLink, FileText, Landmark, Lock, Paperclip, Pencil, Plus, ReceiptText, RefreshCw, Repeat, Search, Trash2, Trophy, Unplug } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type CSSProperties,
+  type FormEvent,
+} from "react";
+import {
+  Check,
+  ExternalLink,
+  Landmark,
+  Lock,
+  Paperclip,
+  Pencil,
+  Plus,
+  Settings2,
+  RefreshCw,
+  Repeat,
+  Trash2,
+  Unplug,
+} from "lucide-react";
 import type { CrmAppointment, CrmLead } from "../../../db/crm";
 import type { SquareWorkspace as SquareWorkspaceData } from "../../../db/supabase-square";
 import {
   MAX_ATTACHMENT_BYTES,
   MAX_INVOICE_LINE_ITEMS,
-  invoiceDisplayState,
   isoDay,
   parseMoneyToCents,
   type RecurringFrequency,
 } from "../../../lib/square-core";
-import { Badge, EmptyState, Modal, dateTime, shortDate } from "../ui";
-import { PageSection, frame } from "../PageSections";
+import { Badge, EmptyState, Modal, dateTime } from "../ui";
+import { Drawer } from "./Drawer";
+import { Activity } from "./Activity";
 import { PaymentsMoney } from "./PaymentsMoney";
 import { SquareBookings } from "./SquareBookings";
 import styles from "./Payments.module.css";
 
 export type SquareScopeChoice =
-  | { kind: "agency"; label: string }
-  | { kind: "client"; clientId: string; label: string };
+  { kind: "agency"; label: string } | { kind: "client"; clientId: string; label: string };
 
 type Line = { key: number; name: string; quantity: string; unitPrice: string };
-
-/** Won jobs listed before "Show all"; searching always covers every job. */
-const READY_PREVIEW = 5;
 
 /** What a new invoice starts from: a won job, an earlier invoice, or nothing. */
 type InvoicePreset = {
@@ -69,7 +87,10 @@ function daysBetween(from: string, to: string) {
 }
 
 function initials(name: string) {
-  const parts = name.trim().split(/[\s@.]+/).filter(Boolean);
+  const parts = name
+    .trim()
+    .split(/[\s@.]+/)
+    .filter(Boolean);
   return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[1][0] : "")).toUpperCase() || "?";
 }
 
@@ -117,9 +138,7 @@ function scopeQuery(scope: SquareScopeChoice) {
 }
 
 function scopeBody(scope: SquareScopeChoice) {
-  return scope.kind === "agency"
-    ? { scope: "agency" }
-    : { scope: "client", clientId: scope.clientId };
+  return scope.kind === "agency" ? { scope: "agency" } : { scope: "client", clientId: scope.clientId };
 }
 
 function formatMoney(cents: number, currency: string | null) {
@@ -134,16 +153,16 @@ function formatMoney(cents: number, currency: string | null) {
 }
 
 export function SquareWorkspace({
+  picker,
   scope,
   leads,
   appointments,
-  range,
 }: {
+  picker: ReactNode;
   scope: SquareScopeChoice;
   /** This business's own leads and bookings, for the Revenue card. */
   leads: CrmLead[];
   appointments: CrmAppointment[];
-  range: string;
 }) {
   const [data, setData] = useState<SquareWorkspaceData | null>(null);
   const [error, setError] = useState("");
@@ -151,10 +170,11 @@ export function SquareWorkspace({
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
   const [creating, setCreating] = useState<InvoicePreset | null>(null);
-  // Won jobs can run to dozens; show a few and let the rest be searched or
-  // expanded, so Recurring clients and Invoices stay near the top.
-  const [readySearch, setReadySearch] = useState("");
-  const [readyExpanded, setReadyExpanded] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [jump, setJump] = useState({ filter: "", id: 0 });
+  const review = (filter: string) => setJump((prev) => ({ filter, id: prev.id + 1 }));
+  const tools = <div className={styles.bar}>{picker}</div>;
   const query = scopeQuery(scope);
 
   // The parent keys this component by scope, so a new business starts from a
@@ -168,8 +188,7 @@ export function SquareWorkspace({
           error?: string;
         };
         if (response.status === 403) return setForbidden(true);
-        if (!response.ok || !body.data)
-          throw new Error(body.error ?? "Square could not be loaded.");
+        if (!response.ok || !body.data) throw new Error(body.error ?? "Square could not be loaded.");
         setData(body.data);
       })
       .catch((reason: unknown) => {
@@ -177,7 +196,7 @@ export function SquareWorkspace({
         setError(reason instanceof Error ? reason.message : "Square could not be loaded.");
       });
     return () => controller.abort();
-  }, [query]);
+  }, [query, retry]);
 
   const act = useCallback(
     async (input: Record<string, unknown>, done: string, key: string, file?: File | null) => {
@@ -226,54 +245,134 @@ export function SquareWorkspace({
 
   if (forbidden)
     return (
-      <section className="crm-stripe-owner-gate">
-        <strong>Invoices are for owners and managers</strong>
-        <p>
-          Ask the owner of {scope.label} to open Payments, or to give you a
-          manager role.
-        </p>
-      </section>
+      <>
+        {tools}
+        <section className="crm-stripe-owner-gate">
+          <strong>Invoices are for owners and managers</strong>
+          <p>Ask the owner of {scope.label} to open Payments, or to give you a manager role.</p>
+        </section>
+      </>
     );
 
   if (!data)
-    return error ? (
-      <div className="crm-stripe-attention red" role="alert">
-        <strong>Square</strong>
-        <span>{error}</span>
-      </div>
-    ) : (
-      <section className="crm-panel crm-square-loading" aria-busy="true">
-        Loading Square…
-      </section>
+    return (
+      <>
+        {tools}
+        {error ? (
+          <div className="crm-stripe-attention red" role="alert">
+            <strong>Square</strong>
+            <span>{error}</span>
+            <button
+              onClick={() => {
+                setError("");
+                setRetry((n) => n + 1);
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <section className="crm-panel" aria-busy="true">
+            <div className={styles.loading} role="status">
+              Loading payments…
+            </div>
+          </section>
+        )}
+      </>
     );
-
   const currency = data.connection?.currency ?? "USD";
   const connectHref = `/api/integrations/square/connect?${query}`;
   const today = isoDay(new Date());
-  const needsReconnect =
-    data.connection?.status === "attention" || data.connection?.status === "revoked";
+  const needsReconnect = data.connection?.status === "attention" || data.connection?.status === "revoked";
   // A revoked account counts as not connected: Square has to be linked again.
   const linked = data.connection && data.connection.status !== "revoked" ? data.connection : null;
-  const readyQuery = readySearch.trim().toLowerCase();
-  const readySearchTerms = readyQuery.split(/\s+/);
-  const readyMatches = readyQuery
-    ? data.readyToInvoice.filter((job) => {
-        const searchable = [job.name, job.email, job.service].join(" ").toLowerCase();
-        return readySearchTerms.every((term) => searchable.includes(term));
-      })
-    : data.readyToInvoice;
-  const readyCollapsed = !readyQuery && !readyExpanded && readyMatches.length > READY_PREVIEW;
-  const readyShown = readyCollapsed ? readyMatches.slice(0, READY_PREVIEW) : readyMatches;
-
+  const canBill = Boolean(data.configured && linked && data.canInvoice);
+  const invoiceActions = (invoice: SquareWorkspaceData["invoices"][number]) => {
+    const rowBusy = busy === invoice.id;
+    return (
+      <>
+        {invoice.publicUrl ? (
+          <a href={invoice.publicUrl} target="_blank" rel="noopener noreferrer">
+            <ExternalLink aria-hidden="true" /> View
+          </a>
+        ) : null}
+        {canBill && !needsReconnect && invoice.lineItems.length ? (
+          <button
+            type="button"
+            aria-label={`Bill ${invoice.recipientName} again`}
+            onClick={() =>
+              setCreating({
+                source: "repeat",
+                recipientId: invoice.recipientId,
+                recipientName: invoice.recipientName,
+                recipientEmail: invoice.recipientEmail,
+                title: invoice.title,
+                message: invoice.message,
+                lines: invoice.lineItems,
+              })
+            }
+          >
+            <Repeat aria-hidden="true" /> Bill again
+          </button>
+        ) : null}
+        {canBill && !needsReconnect && invoice.actionable && invoice.status === "draft" ? (
+          <button
+            type="button"
+            disabled={rowBusy}
+            onClick={() =>
+              void act(
+                { action: "send_invoice", invoiceId: invoice.id },
+                `Invoice sent to ${invoice.recipientEmail}.`,
+                invoice.id,
+              )
+            }
+          >
+            Send
+          </button>
+        ) : null}
+        {data.canInvoice &&
+        invoice.actionable &&
+        ["unpaid", "scheduled", "partially_paid"].includes(invoice.status) ? (
+          <button
+            type="button"
+            disabled={rowBusy}
+            onClick={() =>
+              window.confirm(
+                `Cancel this invoice to ${invoice.recipientName}? Square will tell them it was canceled.`,
+              ) &&
+              void act({ action: "cancel_invoice", invoiceId: invoice.id }, "Invoice canceled.", invoice.id)
+            }
+          >
+            Cancel
+          </button>
+        ) : null}
+        {data.canInvoice &&
+        (invoice.status === "failed" || (invoice.status === "draft" && invoice.actionable)) ? (
+          <button
+            type="button"
+            className="danger"
+            disabled={rowBusy}
+            aria-label={`Delete ${invoice.title}`}
+            onClick={() =>
+              window.confirm("Delete this invoice? It was never sent.") &&
+              void act({ action: "delete_invoice", invoiceId: invoice.id }, "Invoice deleted.", invoice.id)
+            }
+          >
+            <Trash2 aria-hidden="true" /> Delete
+          </button>
+        ) : null}
+      </>
+    );
+  };
   const recurringCard = (
-    <section className={`crm-panel crm-square-recurring ${scope.kind === "client" ? styles.narrow : ""}`}>
+    <section className={`crm-panel crm-square-recurring`}>
       <header>
         <div>
-          <h3><Repeat aria-hidden="true" />Recurring clients</h3>
-          <span>
-            Billed through Square on their billing day, around 9 am
-            Eastern.
-          </span>
+          <h3>
+            <Repeat aria-hidden="true" />
+            Recurring clients
+          </h3>
+          <span>Billed through Square on their billing day, around 9 am Eastern.</span>
         </div>
         <button
           type="button"
@@ -297,9 +396,7 @@ export function SquareWorkspace({
                   <small>
                     {plan.title} · {plan.scheduleLabel}
                   </small>
-                  {plan.lastError ? (
-                    <small className="crm-square-row-error">{plan.lastError}</small>
-                  ) : null}
+                  {plan.lastError ? <small className="crm-square-row-error">{plan.lastError}</small> : null}
                 </div>
                 <div className="crm-square-plan-amount">
                   <strong>{formatMoney(plan.amountCents, currency)}</strong>
@@ -377,8 +474,8 @@ export function SquareWorkspace({
         </ul>
       ) : (
         <p className="crm-square-recurring-empty">
-          No recurring clients yet. Set one up, or use Bill again on
-          any invoice and choose how often it repeats.
+          No recurring clients yet. Set one up, or use Bill again on any invoice and choose how often it
+          repeats.
         </p>
       )}
     </section>
@@ -386,6 +483,35 @@ export function SquareWorkspace({
 
   return (
     <>
+      <div className={styles.bar}>
+        {picker}
+        <div className={styles.tools}>
+          {canBill && (
+            <button
+              className={styles.control}
+              aria-label="Square settings"
+              title="Square settings"
+              onClick={() => setSettings(true)}
+            >
+              <Settings2 />
+              <span>Settings</span>
+            </button>
+          )}
+          {canBill ? (
+            <button
+              className={styles.primary}
+              disabled={needsReconnect}
+              onClick={() => setCreating({ source: "blank" })}
+            >
+              <Plus aria-hidden="true" /> New invoice
+            </button>
+          ) : (
+            <button className={styles.primary} onClick={() => setSettings(true)}>
+              {linked ? "Square settings" : needsReconnect ? "Reconnect Square" : "Set up Square"}
+            </button>
+          )}
+        </div>
+      </div>
       {error ? (
         <div className="crm-stripe-attention red" role="alert">
           <strong>Square</strong>
@@ -403,30 +529,53 @@ export function SquareWorkspace({
         <div className="crm-stripe-attention red" role="status">
           <strong>Reconnect Square</strong>
           <span>{linked.lastError ?? "Square needs to be connected again."}</span>
-          {data.canConnect ? <a href={data.canInvoice ? connectHref : connectHref + "&purpose=bookings"}>Reconnect</a> : null}
+          {data.canConnect ? (
+            <a href={data.canInvoice ? connectHref : connectHref + "&purpose=bookings"}>Reconnect</a>
+          ) : null}
         </div>
       ) : null}
       {linked && data.canInvoice && linked.environment !== "production" ? (
         <div className="crm-stripe-mode-note" role="note">
           <strong>Square sandbox.</strong>
-          <span>
-            Invoices here are tests. No real customer is emailed and no
-            real money moves.
-          </span>
+          <span>Invoices here are tests. No real customer is emailed and no real money moves.</span>
         </div>
       ) : null}
 
-      <div className={`${frame.page} ${styles.page}`}>
-        <PaymentsMoney
-          data={data}
-          isClient={scope.kind === "client"}
-          leads={leads}
-          appointments={appointments}
-          range={range}
-        />
-
-        {!data.configured ? (
-          <PageSection title="Invoices" description="Bill a customer and see who has paid.">
+      <PaymentsMoney
+        data={data}
+        isClient={scope.kind === "client"}
+        leads={leads}
+        appointments={appointments}
+        review={review}
+      />
+      <Activity
+        key={jump.id}
+        data={data}
+        leads={leads}
+        appointments={appointments}
+        client={scope.kind === "client"}
+        recurring={canBill ? recurringCard : null}
+        today={today}
+        jump={jump}
+        actions={invoiceActions}
+        settings={() => setSettings(true)}
+        newInvoice={canBill && !needsReconnect ? () => setCreating({ source: "blank" }) : undefined}
+        bill={(job) =>
+          setCreating({
+            source: "job",
+            recipientId: job.recipientId,
+            recipientName: job.name,
+            recipientEmail: job.email,
+            title: job.service,
+            lines: [{ name: job.service || "Services", quantity: 1, unitCents: job.valueCents }],
+          })
+        }
+      />
+      {settings && (
+        <Drawer title="Square settings" onClose={() => setSettings(false)}>
+          {error && <p role="alert">{error}</p>}
+          {notice && <p role="status">{notice}</p>}
+          {!data.configured ? (
             <section className="crm-empty-state">
               <h3>Square is not set up on BrizBuilder yet</h3>
               <p>
@@ -435,18 +584,18 @@ export function SquareWorkspace({
                   : "Your BrizBuilder administrator needs to finish the Square setup before a Square account can be connected."}
               </p>
             </section>
-          </PageSection>
-        ) : !linked ? (
-          <PageSection title="Invoices" description="Bill a customer and see who has paid.">
-            <section className={`crm-stripe-connect-card crm-simple-connect-card crm-square-card ${styles.connect}`}>
+          ) : !linked ? (
+            <section
+              className={`crm-stripe-connect-card crm-simple-connect-card crm-square-card ${styles.connect}`}
+            >
               <div className="crm-stripe-connect-copy">
                 <span className="crm-provider-logo square">■</span>
                 <div>
                   <p>SQUARE</p>
                   <h3>Connect {scope.label}&apos;s Square account</h3>
                   <span>
-                    Send invoices from BrizBuilder and see which are paid. Square
-                    collects the money and pays it out to {scope.label} directly.
+                    Send invoices from BrizBuilder and see which are paid. Square collects the money and pays
+                    it out to {scope.label} directly.
                   </span>
                 </div>
               </div>
@@ -468,347 +617,65 @@ export function SquareWorkspace({
                 <div className="crm-stripe-mode-note crm-square-sandbox-note" role="note">
                   <strong>Square test mode.</strong>
                   <span>
-                    Square&apos;s test sign-in page loads blank unless a Square test
-                    account is open in this browser. First open one from the{" "}
+                    Square&apos;s test sign-in page loads blank unless a Square test account is open in this
+                    browser. First open one from the{" "}
                     <a href="https://developer.squareup.com/apps" target="_blank" rel="noreferrer">
                       Square Developer Console
                     </a>{" "}
-                    (your app, then Sandbox test accounts, then Open in Square
-                    Dashboard), then click Connect with Square.
+                    (your app, then Sandbox test accounts, then Open in Square Dashboard), then click Connect
+                    with Square.
                   </span>
                 </div>
               ) : null}
             </section>
-          </PageSection>
-        ) : data.canInvoice ? (
-          <PageSection
-            title="Invoices"
-            description="Bill a customer and see who has paid."
-            action={
-              <button
-                type="button"
-                className="crm-button-primary"
-                disabled={needsReconnect}
-                onClick={() => setCreating({ source: "blank" })}
-              >
-                <Plus aria-hidden="true" /> New invoice
-              </button>
-            }
-          >
-            <div className={frame.stack}>
-              {scope.kind === "client" ? (
-                <div className={frame.split}>
-                  {data.readyToInvoice.length ? (
-                    <section className={`crm-panel crm-square-ready ${styles.waiting}`}>
-                      <header>
-                        <div>
-                          <h3><Trophy aria-hidden="true" />Ready to invoice</h3>
-                          <span>
-                            Won jobs with no invoice yet. The customer, job and price
-                            are filled in for you. Check it and send.
-                          </span>
-                        </div>
-                        <div aria-live="polite" aria-atomic="true">
-                          <Badge tone="blue">
-                            {readyQuery ? `${readyMatches.length} of ` : ""}
-                            {data.readyToInvoice.length} {data.readyToInvoice.length === 1 ? "job" : "jobs"}
-                          </Badge>
-                        </div>
-                      </header>
-                      <div className="crm-square-ready-tools">
-                        <label className="crm-search">
-                          <Search aria-hidden="true" />
-                          <input
-                            type="search"
-                            aria-label="Search ready-to-invoice jobs"
-                            placeholder="Search by name, email, or service"
-                            value={readySearch}
-                            onChange={(event) => setReadySearch(event.target.value)}
-                          />
-                        </label>
-                      </div>
-                      {readyShown.length ? null : (
-                        <p className="crm-square-ready-no-results">
-                          No won jobs match &ldquo;{readySearch.trim()}&rdquo;.
-                        </p>
-                      )}
-                      <ul hidden={readyShown.length === 0}>
-                        {readyShown.map((job) => (
-                          <li key={job.leadId}>
-                            <span className="crm-square-ready-icon" aria-hidden="true">
-                              <Trophy />
-                            </span>
-                            <div className="crm-square-ready-copy">
-                              <strong>{job.name || job.email}</strong>
-                              <small>
-                                {job.service || "Won job"} · Won {shortDate(job.wonAt)}
-                              </small>
-                            </div>
-                            <strong className="crm-square-ready-amount">
-                              {job.valueCents ? formatMoney(job.valueCents, currency) : "No price yet"}
-                            </strong>
-                            <button
-                              type="button"
-                              className="crm-button-primary"
-                              disabled={needsReconnect}
-                              onClick={() =>
-                                setCreating({
-                                  source: "job",
-                                  recipientId: job.recipientId,
-                                  recipientName: job.name,
-                                  recipientEmail: job.email,
-                                  title: job.service,
-                                  lines: [
-                                    {
-                                      name: job.service || "Services",
-                                      quantity: 1,
-                                      unitCents: job.valueCents,
-                                    },
-                                  ],
-                                })
-                              }
-                            >
-                              Review and send
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                      {!readyQuery && data.readyToInvoice.length > READY_PREVIEW ? (
-                        <footer className="crm-square-ready-more">
-                          <button
-                            type="button"
-                            className="crm-button-secondary"
-                            aria-expanded={readyExpanded}
-                            onClick={() => setReadyExpanded((open) => !open)}
-                          >
-                            {readyExpanded
-                              ? "Show fewer"
-                              : `Show all ${data.readyToInvoice.length} won jobs`}
-                          </button>
-                        </footer>
-                      ) : null}
-                    </section>
-                  ) : (
-                    <section className={`crm-panel ${styles.waiting}`}>
-                      <header>
-                        <h3><Trophy aria-hidden="true" />Ready to invoice</h3>
-                      </header>
-                      <p className={styles.quiet}>
-                        No won jobs waiting. Mark a lead with an email address
-                        as Won and it shows up here, with the customer, job and
-                        price filled in.
-                      </p>
-                    </section>
-                  )}
-                  {recurringCard}
-                </div>
-              ) : (
-                recurringCard
-              )}
-              <section className="crm-panel crm-square-invoices">
-                <header>
-                  <div>
-                    <h3>
-                      <ReceiptText aria-hidden="true" />
-                      All invoices
-                      {data.invoices.length ? (
-                        <em className="crm-square-invoice-count">{data.invoices.length}</em>
-                      ) : null}
-                    </h3>
-                    <span>Invoices sent from BrizBuilder through this Square account.</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="crm-button-secondary"
-                    disabled={busy === "sync" || needsReconnect}
-                    onClick={() => void act({ action: "sync" }, "Payment status is up to date.", "sync")}
-                  >
-                    <RefreshCw aria-hidden="true" /> {busy === "sync" ? "Checking…" : "Refresh status"}
-                  </button>
-                </header>
-                {data.invoices.length ? (
-                  <div className="crm-table-scroll">
-                    <table className="crm-table crm-square-table">
-                      <thead>
-                        <tr>
-                          <th>Invoice</th>
-                          <th>Billed to</th>
-                          <th className="crm-square-th-amount">Amount</th>
-                          <th>Due</th>
-                          <th>Status</th>
-                          <th aria-label="Actions" />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.invoices.map((invoice) => {
-                          const state = invoiceDisplayState(invoice.status, invoice.dueDate, today);
-                          const rowBusy = busy === invoice.id;
-                          return (
-                            <tr key={invoice.id}>
-                              <td className="crm-square-cell-invoice">
-                                <strong>{invoice.title}</strong>
-                                <small>
-                                  {invoice.invoiceNumber ? `#${invoice.invoiceNumber} · ` : ""}
-                                  Created {shortDate(invoice.createdAt)}
-                                  {invoice.recurringPlanId ? (
-                                    <span className="crm-square-attachment">
-                                      <Repeat aria-hidden="true" /> Recurring
-                                    </span>
-                                  ) : null}
-                                  {invoice.attachmentName ? (
-                                    <span className="crm-square-attachment">
-                                      <FileText aria-hidden="true" /> {invoice.attachmentName}
-                                    </span>
-                                  ) : null}
-                                </small>
-                                {invoice.lastError ? (
-                                  <small className="crm-square-row-error">{invoice.lastError}</small>
-                                ) : null}
-                              </td>
-                              <td className="crm-square-cell-recipient">
-                                <strong>{invoice.recipientName}</strong>
-                                <small>{invoice.recipientEmail}</small>
-                              </td>
-                              <td className="crm-square-cell-amount">
-                                <strong>{formatMoney(invoice.amountCents, invoice.currency)}</strong>
-                                {invoice.paidCents > 0 && invoice.paidCents < invoice.amountCents ? (
-                                  <small>{formatMoney(invoice.paidCents, invoice.currency)} paid</small>
-                                ) : null}
-                              </td>
-                              <td className={`crm-square-cell-due${state.overdue ? " is-overdue" : ""}`}><span className="crm-square-due-label">Due </span>{dayLabel(invoice.dueDate)}</td>
-                              <td className="crm-square-cell-status">
-                                <Badge tone={state.tone}>{state.label}</Badge>
-                              </td>
-                              <td className="crm-square-actions">
-                                {invoice.publicUrl ? (
-                                  <a href={invoice.publicUrl} target="_blank" rel="noopener noreferrer">
-                                    <ExternalLink aria-hidden="true" /> View
-                                  </a>
-                                ) : null}
-                                {data.canInvoice && !needsReconnect && invoice.lineItems.length ? (
-                                  <button
-                                    type="button"
-                                    aria-label={`Bill ${invoice.recipientName} again`}
-                                    onClick={() =>
-                                      setCreating({
-                                        source: "repeat",
-                                        recipientId: invoice.recipientId,
-                                        recipientName: invoice.recipientName,
-                                        recipientEmail: invoice.recipientEmail,
-                                        title: invoice.title,
-                                        message: invoice.message,
-                                        lines: invoice.lineItems,
-                                      })
-                                    }
-                                  >
-                                    <Repeat aria-hidden="true" /> Bill again
-                                  </button>
-                                ) : null}
-                                {data.canInvoice && invoice.actionable && invoice.status === "draft" ? (
-                                  <button
-                                    type="button"
-                                    disabled={rowBusy}
-                                    onClick={() =>
-                                      void act(
-                                        { action: "send_invoice", invoiceId: invoice.id },
-                                        `Invoice sent to ${invoice.recipientEmail}.`,
-                                        invoice.id,
-                                      )
-                                    }
-                                  >
-                                    Send
-                                  </button>
-                                ) : null}
-                                {data.canInvoice &&
-                                invoice.actionable &&
-                                ["unpaid", "scheduled", "partially_paid"].includes(invoice.status) ? (
-                                  <button
-                                    type="button"
-                                    disabled={rowBusy}
-                                    onClick={() =>
-                                      window.confirm(
-                                        `Cancel this invoice to ${invoice.recipientName}? Square will tell them it was canceled.`,
-                                      ) &&
-                                      void act(
-                                        { action: "cancel_invoice", invoiceId: invoice.id },
-                                        "Invoice canceled.",
-                                        invoice.id,
-                                      )
-                                    }
-                                  >
-                                    Cancel
-                                  </button>
-                                ) : null}
-                                {data.canInvoice &&
-                                (invoice.status === "failed" ||
-                                  (invoice.status === "draft" && invoice.actionable)) ? (
-                                  <button
-                                    type="button"
-                                    className="danger"
-                                    disabled={rowBusy}
-                                    aria-label={`Delete ${invoice.title}`}
-                                    onClick={() =>
-                                      window.confirm("Delete this invoice? It was never sent.") &&
-                                      void act(
-                                        { action: "delete_invoice", invoiceId: invoice.id },
-                                        "Invoice deleted.",
-                                        invoice.id,
-                                      )
-                                    }
-                                  >
-                                    <Trash2 aria-hidden="true" />
-                                  </button>
-                                ) : null}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <EmptyState
-                    title="No invoices yet"
-                    description={
-                      scope.kind === "client"
-                        ? "Invoices you send from here will appear with their payment status. When a lead is marked Won and has an email, it shows up above, ready to invoice."
-                        : "Invoices you send from here will appear with their payment status. After the first one, Bill again repeats it in one step."
-                    }
-                  />
-                )}
-              </section>
-            </div>
-          </PageSection>
-        ) : data.canConnect ? (
-          <PageSection title="Invoices" description="Bill a customer and see who has paid.">
+          ) : data.canInvoice ? (
+            <button
+              className={styles.control}
+              disabled={Boolean(busy) || needsReconnect}
+              onClick={() => void act({ action: "sync" }, "Payment status is up to date.", "sync")}
+            >
+              <RefreshCw />
+              {busy === "sync" ? "Checking…" : "Refresh status"}
+            </button>
+          ) : data.canConnect ? (
             <section className="crm-panel">
               <EmptyState
                 title="Invoicing is off"
                 description="Square is connected for bookings only. Add invoicing to bill customers from here."
-                action={<a className="crm-button-secondary" href={connectHref}>Add invoicing</a>}
+                action={
+                  <a className="crm-button-secondary" href={connectHref}>
+                    Add invoicing
+                  </a>
+                }
               />
             </section>
-          </PageSection>
-        ) : null}
+          ) : null}
 
-        {data.configured && scope.kind === "client" && ((linked && data.bookings) || data.canConnect) ? (
-          <PageSection title="Online bookings" description="Appointments customers book through Square.">
-            <SquareBookings data={data} clientId={scope.clientId} connectHref={connectHref} onData={setData} />
-          </PageSection>
-        ) : null}
+          {data.configured && scope.kind === "client" && ((linked && data.bookings) || data.canConnect) ? (
+            <SquareBookings
+              data={data}
+              clientId={scope.clientId}
+              connectHref={connectHref}
+              onData={setData}
+            />
+          ) : null}
 
-        {linked ? (
-          <PageSection title="Square account" description="Square collects the money and pays it out.">
-            <div className={data.canConnect ? frame.split : frame.stack}>
+          {linked ? (
+            <>
               <section className={`crm-panel ${styles.account}`}>
                 <header>
-                  <h3><Landmark aria-hidden="true" />Connected account</h3>
+                  <h3>
+                    <Landmark aria-hidden="true" />
+                    Connected account
+                  </h3>
                   <Badge tone={needsReconnect ? "red" : "green"}>
                     {needsReconnect ? "Action needed" : "Connected"}
                   </Badge>
                 </header>
                 <div className={styles.who}>
-                  <span className="crm-provider-logo square" aria-hidden="true">■</span>
+                  <span className="crm-provider-logo square" aria-hidden="true">
+                    ■
+                  </span>
                   <div>
                     <strong>{linked.merchantName ?? "Square account"}</strong>
                     <small>{scope.label}</small>
@@ -840,12 +707,16 @@ export function SquareWorkspace({
               {data.canConnect ? (
                 <section className={`crm-panel ${styles.leave}`}>
                   <header>
-                    <h3><Unplug aria-hidden="true" />Disconnect Square</h3>
+                    <h3>
+                      <Unplug aria-hidden="true" />
+                      Disconnect Square
+                    </h3>
                   </header>
                   <p>
-                    This removes BrizBuilder&apos;s access. The Square account,
-                    its invoices and its money are not affected.
-                    {data.bookings?.since && " Imported appointments will be removed from BrizBuilder. All bookings stay in Square."}
+                    This removes BrizBuilder&apos;s access. The Square account, its invoices and its money are
+                    not affected.
+                    {data.bookings?.since &&
+                      " Imported appointments will be removed from BrizBuilder. All bookings stay in Square."}
                   </p>
                   <div>
                     <button
@@ -857,8 +728,7 @@ export function SquareWorkspace({
                           data.bookings?.since
                             ? "Disconnect Square and remove imported appointments from BrizBuilder? Leads and contacts stay in BrizBuilder. Bookings and invoices stay in Square."
                             : "Disconnect Square from BrizBuilder? Invoices already sent stay in Square, but their status will stop updating here.",
-                        ) &&
-                        void act({ action: "disconnect" }, "Square disconnected.", "disconnect")
+                        ) && void act({ action: "disconnect" }, "Square disconnected.", "disconnect")
                       }
                     >
                       {busy === "disconnect" ? "Disconnecting…" : "Disconnect"}
@@ -866,10 +736,10 @@ export function SquareWorkspace({
                   </div>
                 </section>
               ) : null}
-            </div>
-          </PageSection>
-        ) : null}
-      </div>
+            </>
+          ) : null}
+        </Drawer>
+      )}
 
       {creating && data.connection ? (
         <NewInvoiceModal

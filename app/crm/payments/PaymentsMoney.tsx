@@ -1,25 +1,129 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { CircleAlert, CircleCheck, CircleMinus, HandCoins, Wallet } from "lucide-react";
+import { useId, useMemo, useState } from "react";
+import { ChevronRight, ChartNoAxesCombined } from "lucide-react";
 import type { CrmAppointment, CrmLead } from "../../../db/crm";
 import type { SquareWorkspace } from "../../../db/supabase-square";
-import { buildAdsMoney } from "../../../lib/ads-money";
-import { PageSection, frame } from "../PageSections";
-import { RevenueChart, UnpricedNote, many, wholeMoney } from "../RevenueChart";
-import revenue from "../RevenueOverview.module.css";
-import styles from "./Payments.module.css";
+import { buildAdsMoney, type MoneyPoint } from "../../../lib/ads-money";
+import { invoiceDisplayState, isoDay } from "../../../lib/square-core";
+import s from "./Payments.module.css";
 
-// The first thing the Payments tab answers: what the business has made, and
-// what it is still waiting on. Revenue covers the range picked at the top;
-// what is owed is always as of now.
+export const openStatuses = new Set(["unpaid", "partially_paid", "scheduled", "payment_pending"]);
 
-const DAY_MS = 86_400_000;
-const RANGE_LABELS: Record<string, string> = { "7": "Last 7 days", "30": "Last 30 days" };
-const OPEN_STATUSES = new Set(["unpaid", "partially_paid", "scheduled", "payment_pending"]);
+function day(date: string) {
+  return new Date(date + "T12:00:00Z").toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
 
-function shortDay(day: string) {
-  return new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+function Trend({
+  points,
+  all,
+  format,
+}: {
+  points: MoneyPoint[];
+  all: boolean;
+  format: (value: number) => string;
+}) {
+  const id = useId();
+  const [hover, setHover] = useState<number | null>(null);
+  const amount = (p: MoneyPoint) => p.invoicedCents + (all ? p.bookedCents + p.wonCents : 0);
+  const sums: number[] = [];
+  for (const point of points) sums.push((sums.at(-1) ?? 0) + amount(point));
+  const total = sums.at(-1) ?? 0;
+  const x = (i: number) => (i * 100) / (points.length - 1);
+  const y = (i: number) => 96 - (90 * sums[i]) / Math.max(total, 1);
+  const path = sums.map((_, i) => (i ? "L" : "M") + x(i) + " " + y(i)).join(" ");
+  const index = hover ?? points.length - 1;
+  const p = points[index];
+  const when = day(p.from) + (p.from === p.to ? "" : " – " + day(p.to));
+  return (
+    <div className={s.trend}>
+      <div
+        className={s.plot}
+        role="slider"
+        tabIndex={0}
+        aria-label="Cumulative revenue"
+        aria-valuemin={0}
+        aria-valuemax={points.length - 1}
+        aria-valuenow={index}
+        aria-valuetext={
+          when + ", " + format(amount(p)) + " for period, " + format(sums[index]) + " cumulative"
+        }
+        onPointerMove={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          setHover(
+            Math.min(
+              points.length - 1,
+              Math.max(0, Math.round(((e.clientX - box.left) / box.width) * (points.length - 1))),
+            ),
+          );
+        }}
+        onPointerLeave={() => setHover(null)}
+        onFocus={() => setHover(index)}
+        onBlur={() => setHover(null)}
+        onKeyDown={(e) => {
+          const to = (
+            { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: points.length - 1 } as Record<
+              string,
+              number
+            >
+          )[e.key];
+          if (to != null) {
+            e.preventDefault();
+            setHover(Math.max(0, Math.min(points.length - 1, to)));
+          }
+        }}
+      >
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id={id} x2="0" y2="1">
+              <stop stopColor="currentColor" stopOpacity=".17" />
+              <stop offset="1" stopColor="currentColor" stopOpacity=".01" />
+            </linearGradient>
+          </defs>
+          {[6, 36, 66, 96].map((v) => (
+            <path
+              key={v}
+              d={"M0 " + v + "H100"}
+              stroke="var(--crm-line)"
+              strokeDasharray="3 4"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+          <path d={path + " L100 100 L0 100Z"} fill={"url(#" + id + ")"} />
+          <path
+            d={path}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.3"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+        <i style={{ left: x(index) + "%", top: y(index) + "%" }} />
+        {hover !== null && (
+          <div
+            className={s.tip}
+            style={x(index) > 50 ? { right: 100 - x(index) + "%" } : { left: x(index) + "%" }}
+          >
+            {when}
+            <br />
+            {format(amount(p))} this {points[0].from !== points[0].to ? "week" : "day"}
+            <br />
+            <b>{format(sums[index])} to date</b>
+          </div>
+        )}
+      </div>
+      <div className={s.axis}>
+        {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+          <span key={t}>{day(points[Math.round(t * (points.length - 1))].to)}</span>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function PaymentsMoney({
@@ -27,20 +131,17 @@ export function PaymentsMoney({
   isClient,
   leads,
   appointments,
-  range,
+  review,
 }: {
   data: SquareWorkspace;
-  /** False for the agency's own account, which bills businesses, not leads. */
   isClient: boolean;
   leads: CrmLead[];
   appointments: CrmAppointment[];
-  range: string;
+  review: (filter: string) => void;
 }) {
+  const [days, setDays] = useState(30);
+  const [all, setAll] = useState(!data.canInvoice);
   const [openedAt] = useState(() => Date.now());
-  const currency = data.connection?.currency ?? "USD";
-  // "All time" is held to ninety days, the same as the Ads tab.
-  const rangeLabel = RANGE_LABELS[range] ?? "Last 90 days";
-  const days = RANGE_LABELS[range] ? Number(range) : 90;
   const invoices = useMemo(() => (data.canInvoice ? data.invoices : []), [data.canInvoice, data.invoices]);
   const money = useMemo(
     () =>
@@ -50,142 +151,120 @@ export function PaymentsMoney({
         appointments: isClient ? appointments : [],
         spend: [],
         spendKnown: false,
-        rangeStart: new Date(openedAt - days * DAY_MS).toISOString().slice(0, 10),
+        rangeStart: new Date(openedAt - (days - 1) * 86400000).toISOString().slice(0, 10),
         now: openedAt,
       }),
-    [invoices, isClient, leads, appointments, days, openedAt],
+    [invoices, leads, appointments, isClient, days, openedAt],
   );
-
-  const parts = [
-    {
-      label: "Paid invoices",
-      color: revenue.invoiced,
-      cents: money.paidInvoices ? money.invoicedCents : null,
-      note: money.paidInvoices ? `${money.paidInvoices.toLocaleString()} paid` : "None paid yet",
-    },
-    {
-      label: "Won jobs",
-      color: revenue.won,
-      cents: money.wonJobs ? money.wonCents : null,
-      note: money.wonJobs ? `${money.wonJobs.toLocaleString()} not paid by invoice` : "None with a price",
-    },
-    {
-      label: "Online bookings",
-      color: revenue.booked,
-      cents: money.bookings ? money.bookedCents : null,
-      note: money.bookings ? `${money.bookings.toLocaleString()} at service price` : "None with a price",
-    },
-  ];
-
-  const card = (
-    <section className={`crm-panel ${revenue.panel}`} aria-labelledby="crm-payments-revenue">
-      <header>
-        <h3 id="crm-payments-revenue" className={styles.title}><Wallet aria-hidden="true" />Revenue</h3>
-        <small className={styles.when}>{rangeLabel}</small>
-      </header>
-      <dl className={`${revenue.sum} ${isClient ? revenue.parts : revenue.only}`}>
-        <div className={revenue.revenue}>
-          <dt>Total revenue</dt>
-          <dd>{money.revenueCents == null ? "—" : wholeMoney(money.revenueCents, currency)}</dd>
-          <dd className={revenue.note}>
-            {money.revenueCents == null
-              ? "Nothing recorded yet"
-              : isClient
-                ? "Each sale counted once"
-                : many(money.paidInvoices, "paid invoice")}
-          </dd>
-        </div>
-        {isClient
-          ? parts.map((part, index) => (
-              <div key={part.label} className={index ? revenue.plus : revenue.equals}>
-                <dt><i className={part.color} aria-hidden="true" />{part.label}</dt>
-                <dd>{part.cents == null ? "—" : wholeMoney(part.cents, currency)}</dd>
-                <dd className={revenue.note}>{part.note}</dd>
-              </div>
-            ))
-          : null}
-      </dl>
-      <RevenueChart
-        points={money.points}
-        byWeek={money.byWeek}
-        sources={isClient ? ["invoicedCents", "wonCents", "bookedCents"] : ["invoicedCents"]}
-        currency={currency}
-        legend={false}
-        empty={
-          isClient
-            ? "Paid invoices, won jobs and online bookings with a price show up here."
-            : "Paid invoices show up here."
-        }
-      />
-      <UnpricedNote count={money.unpricedBookings} />
-    </section>
-  );
-
-  return (
-    <PageSection title="Money" description="What you have made, and what you are waiting on.">
-      {data.canInvoice ? (
-        <div className={frame.split}>
-          {card}
-          <StillToCollect data={data} isClient={isClient} currency={currency} />
-        </div>
-      ) : (
-        card
-      )}
-    </PageSection>
-  );
-}
-
-function StillToCollect({ data, isClient, currency }: { data: SquareWorkspace; isClient: boolean; currency: string }) {
-  const { outstandingCents, overdueCents } = data.totals;
-  const open = data.invoices.filter((invoice) => OPEN_STATUSES.has(invoice.status)).length;
-  // Before Square is connected nothing is known, so it is a dash, not zero.
-  const known = data.connection != null || data.invoices.length > 0;
-  const cents = (value: number) => (known ? wholeMoney(value, currency) : "—");
-  const readyCents = data.readyToInvoice.reduce((sum, job) => sum + job.valueCents, 0);
+  const currency = data.connection?.currency || "USD";
+  const formatter = new Intl.NumberFormat("en-US", { style: "currency", currency });
+  const format = (n: number | null) => (n == null ? "—" : formatter.format(n / 100));
+  const combined = isClient && (all || !data.canInvoice);
+  const collected = money.paidInvoices ? money.invoicedCents : null;
+  const value = combined ? money.revenueCents : collected;
+  const open = invoices.filter((i) => openStatuses.has(i.status));
+  const today = isoDay(new Date());
+  const late = open.filter((i) => invoiceDisplayState(i.status, i.dueDate, today).overdue);
+  const known = Boolean(data.connection || invoices.length);
   const next = data.recurringPlans
-    .filter((plan) => plan.status === "active" && plan.nextRunOn)
+    .filter((p) => p.status === "active" && p.nextRunOn)
     .sort((a, b) => String(a.nextRunOn).localeCompare(String(b.nextRunOn)))[0];
-  const verdict = overdueCents > 0
-    ? { icon: <CircleAlert aria-hidden="true" />, tone: styles.bad, label: `${wholeMoney(overdueCents, currency)} is overdue` }
-    : open
-      ? { icon: <CircleCheck aria-hidden="true" />, tone: styles.good, label: "Nothing is overdue" }
-      : { icon: <CircleMinus aria-hidden="true" />, tone: "", label: known ? "No open invoices" : "Square isn't connected" };
-
+  const ready = data.readyToInvoice;
+  const source = (label: string, cents: number | null) => (
+    <div>
+      <span>{label}</span>
+      <b>{format(cents)}</b>
+    </div>
+  );
   return (
-    <section className={`crm-panel ${styles.collect}`} aria-labelledby="crm-payments-collect">
-      <header>
-        <h3 id="crm-payments-collect" className={styles.title}><HandCoins aria-hidden="true" />Still to collect</h3>
-        <small className={styles.when}>Right now</small>
-      </header>
-      <div className={styles.owed}>
-        <span>Outstanding on invoices</span>
-        <strong>{cents(outstandingCents)}</strong>
-        <em className={verdict.tone}>{verdict.icon}{verdict.label}</em>
-        <small>{open ? `${many(open, "invoice")} sent and not yet paid` : "Invoices you send are counted here"}</small>
-      </div>
-      <dl className={styles.lines}>
-        <div>
-          <dt>Overdue</dt>
-          <dd className={overdueCents > 0 ? styles.late : undefined}>{cents(overdueCents)}</dd>
-          <dd>Past the due date</dd>
-        </div>
-        {isClient ? (
-          <div>
-            <dt>Ready to invoice</dt>
-            <dd>{data.readyToInvoice.length && !readyCents ? "—" : cents(readyCents)}</dd>
-            <dd>
-              {data.readyToInvoice.length
-                ? `${many(data.readyToInvoice.length, "won job")} with no invoice`
-                : "No won jobs waiting"}
-            </dd>
+    <section className={s.overview} aria-label="Revenue overview">
+      <div className={s.analytics}>
+        <div className={s.bar}>
+          {isClient && data.canInvoice ? (
+            <div className={s.modes}>
+              {["Collected", "All revenue"].map((label, i) => (
+                <button key={label} aria-pressed={all === Boolean(i)} onClick={() => setAll(Boolean(i))}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <b>{isClient ? "Booked & won value" : "Collected"}</b>
+          )}
+          <div className={s.period}>
+            {[7, 30, 90, 365].map((d) => (
+              <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>
+                {d === 365 ? "12M" : d + "D"}
+              </button>
+            ))}
           </div>
-        ) : null}
-        <div>
-          <dt>Next recurring</dt>
-          <dd>{next ? wholeMoney(next.amountCents, currency) : "—"}</dd>
-          <dd>{next?.nextRunOn ? `${next.recipientName}, ${shortDay(next.nextRunOn)}` : "Nothing scheduled"}</dd>
         </div>
-      </dl>
+        <div className={s.figure}>{format(value)}</div>
+        <span className={s.caption}>
+          {combined
+            ? "Includes booking and job value that may be unpaid"
+            : !known
+              ? "No invoice history"
+              : money.paidInvoices + " paid invoice" + (money.paidInvoices === 1 ? "" : "s")}
+        </span>
+        {value !== null ? (
+          <Trend key={days} points={money.points} all={combined} format={format} />
+        ) : (
+          <div className={s.blank}>
+            <ChartNoAxesCombined />
+            {combined ? "No priced activity in this period" : "No paid invoices in this period"}
+          </div>
+        )}
+        {isClient && (
+          <div className={s.sources}>
+            {data.canInvoice && source("Paid invoices", collected)}
+            {source("Booked value", money.bookings ? money.bookedCents : null)}
+            {source("Won value", money.wonJobs ? money.wonCents : null)}
+          </div>
+        )}
+      </div>
+      {data.canInvoice && (
+        <aside className={s.summary}>
+          <button onClick={() => review("Outstanding")}>
+            <span>
+              Outstanding <ChevronRight />
+            </span>
+            <strong>{format(known ? data.totals.outstandingCents : null)}</strong>
+            <small>
+              {known
+                ? open.length + " open invoice" + (open.length === 1 ? "" : "s") + " · Today"
+                : "Square disconnected"}
+            </small>
+          </button>
+          <button onClick={() => review("Overdue")} className={late.length ? s.warn : ""}>
+            <span>
+              Overdue <ChevronRight />
+            </span>
+            <strong>{format(known ? data.totals.overdueCents : null)}</strong>
+            <small>
+              {!known
+                ? "No invoice history"
+                : late.length
+                  ? late.length + " past due"
+                  : "No past due invoices"}
+            </small>
+          </button>
+          {isClient && (
+            <button onClick={() => review("Ready to invoice")}>
+              <span>Ready to invoice</span>
+              <b>
+                {ready.length} {ready.length === 1 ? "job" : "jobs"}
+              </b>
+            </button>
+          )}
+          {next && (
+            <button onClick={() => review("Recurring")}>
+              <span>Next · {day(next.nextRunOn!)}</span>
+              <b>{format(next.amountCents)}</b>
+            </button>
+          )}
+        </aside>
+      )}
     </section>
   );
 }

@@ -963,7 +963,7 @@ export function CrmApp({
                 : view === "team"
                   ? `${data.team.length} ${data.team.length === 1 ? "team member" : "team members"}`
                   : null;
-  const showRangeFilter = ["dashboard", "leads", "calls", "ads", "payments"].includes(
+  const showRangeFilter = ["dashboard", "leads", "calls", "ads"].includes(
     view,
   );
   // Glass brings its own accent unless the tenant chose a brand colour.
@@ -1641,7 +1641,6 @@ export function CrmApp({
             organizationName={data.organization.name}
             leads={data.leads}
             appointments={allBookings}
-            range={range}
             mutate={mutate}
           />
         ))}
