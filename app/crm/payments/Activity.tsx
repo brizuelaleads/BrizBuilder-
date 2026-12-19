@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDownUp, Ellipsis, Inbox, Search, SlidersHorizontal, TriangleAlert } from "lucide-react";
+import { ArrowDownUp, CalendarDays, Clock3, Ellipsis, Settings2, Inbox, Search, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import type { CrmAppointment, CrmLead } from "../../../db/crm";
 import type { SquareWorkspace } from "../../../db/supabase-square";
 import { invoiceDisplayState } from "../../../lib/square-core";
-import { dateTime, shortDate } from "../ui";
+import { Badge, dateTime, shortDate } from "../ui";
 import { Drawer } from "./Drawer";
 import { openStatuses } from "./PaymentsMoney";
 import s from "./Payments.module.css";
@@ -392,80 +392,120 @@ export function Activity(props: Props) {
       )}
       {row && (
         <Drawer title={row.detail} onClose={() => select("")}>
-          <div className={s.details}>
-            <h3>{row.name}</h3>
-            {row.email}
-            <strong>{cash(row.amount, row.currency)}</strong>
-            <p>
-              {row.description} · {row.status}
-            </p>
-            <p>
-              {row.label} {dateTime(row.date)}
-            </p>
-            {row.invoice && (
-              <>
-                <p>
-                  Due {shortDate(row.invoice.dueDate + "T12:00:00")} ·{" "}
-                  {cash(row.invoice.paidCents, row.currency)} paid
-                </p>
-                {row.invoice.lineItems.map((line, i) => (
-                  <p key={i}>
-                    {line.quantity} × {line.name} · {cash(line.unitCents, row.currency)} each
-                  </p>
-                ))}
-                {row.invoice.attachmentName && <p>Attachment · {row.invoice.attachmentName}</p>}
-                {row.invoice.lastError && <p role="alert">{row.invoice.lastError}</p>}
-                <div
-                  className={s.actions}
-                  onClick={(e) => {
-                    if ((e.target as HTMLElement).closest("button,a")) select("");
-                  }}
-                >
-                  {actions(row.invoice)}
+          {row.booking ? (
+            <div className={s.bookingDetail}>
+              <div className={s.bookingCard}>
+                <div className={s.bookingCustomer}>
+                  <span aria-hidden="true">
+                    {row.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase()}
+                  </span>
+                  <div>
+                    <h3>{row.name || "Square customer"}</h3>
+                    <p>{row.booking.serviceType === "Square online booking"
+                      ? "Square booking"
+                      : row.booking.serviceType || "Appointment"}</p>
+                  </div>
+                  <Badge tone={row.status === "Confirmed" ? "green" : row.warning ? "red" : "neutral"}>
+                    {row.status}
+                  </Badge>
                 </div>
-              </>
-            )}
-            {row.booking && (
-              <>
-                {row.booking.serviceType !== "Square online booking" && (
-                  <p>Appointment · {dateTime(row.booking.startsAt)}</p>
-                )}
-                <p>Service price only. Payment is unverified.</p>
-                {row.booking.metaStatus && <p>Meta · {row.booking.metaStatus}</p>}
+                <dl>
+                  <div>
+                    <dt><CalendarDays aria-hidden="true" />Appointment</dt>
+                    <dd>{dateTime(row.booking.startsAt)}</dd>
+                  </div>
+                  {row.booking.bookedAt && (
+                    <div>
+                      <dt><Clock3 aria-hidden="true" />Booked</dt>
+                      <dd>{dateTime(row.booking.bookedAt)}</dd>
+                    </div>
+                  )}
+                  {row.booking.metaStatus && (
+                    <div><dt>Meta sharing</dt><dd>{row.booking.metaStatus}</dd></div>
+                  )}
+                </dl>
+              </div>
+              <div className={s.bookingCard}>
+                <dl>
+                  <div>
+                    <dt>Service price</dt>
+                    <dd>{row.amount === null ? "Unavailable" : cash(row.amount, row.currency)}</dd>
+                  </div>
+                  <div>
+                    <dt>Payment</dt>
+                    <dd>Unverified</dd>
+                  </div>
+                </dl>
                 {missing(row) && (
-                  <p>
-                    {sync && !sync.pricesReadable
+                  <div className={s.priceNotice}>
+                    <TriangleAlert aria-hidden="true" />
+                    <p>{sync && !sync.pricesReadable
                       ? "An owner can allow price access in Square online bookings."
-                      : "Check the service price in Square, then retry sync."}
-                  </p>
+                      : "Check the service price in Square, then retry sync."}</p>
+                  </div>
                 )}
-                <button
-                  className={s.control}
-                  onClick={() => {
-                    select("");
-                    bookingSettings();
-                  }}
-                >
-                  Booking settings
-                </button>
-              </>
-            )}
-            {row.kind === "Won jobs" && <p>Job value does not confirm payment.</p>}
-            {row.job && row.amount === null && !!row.job.valueCents && (
-              <p>Suggested invoice amount · {cash(row.job.valueCents)}</p>
-            )}
-            {row.job && newInvoice && (
+              </div>
               <button
-                className={s.primary}
+                className={s.control}
                 onClick={() => {
                   select("");
-                  bill(row.job!);
+                  bookingSettings();
                 }}
               >
-                Review invoice
+                <Settings2 aria-hidden="true" /> Booking settings
               </button>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className={s.details}>
+              <h3>{row.name}</h3>
+              {row.email}
+              <strong>{cash(row.amount, row.currency)}</strong>
+              <p>
+                {row.description} · {row.status}
+              </p>
+              <p>
+                {row.label} {dateTime(row.date)}
+              </p>
+              {row.invoice && (
+                <>
+                  <p>
+                    Due {shortDate(row.invoice.dueDate + "T12:00:00")} ·{" "}
+                    {cash(row.invoice.paidCents, row.currency)} paid
+                  </p>
+                  {row.invoice.lineItems.map((line, i) => (
+                    <p key={i}>
+                      {line.quantity} × {line.name} · {cash(line.unitCents, row.currency)} each
+                    </p>
+                  ))}
+                  {row.invoice.attachmentName && <p>Attachment · {row.invoice.attachmentName}</p>}
+                  {row.invoice.lastError && <p role="alert">{row.invoice.lastError}</p>}
+                  <div
+                    className={s.actions}
+                    onClick={(e) => {
+                      if ((e.target as HTMLElement).closest("button,a")) select("");
+                    }}
+                  >
+                    {actions(row.invoice)}
+                  </div>
+                </>
+              )}
+              {row.kind === "Won jobs" && <p>Job value does not confirm payment.</p>}
+              {row.job && row.amount === null && !!row.job.valueCents && (
+                <p>Suggested invoice amount · {cash(row.job.valueCents)}</p>
+              )}
+              {row.job && newInvoice && (
+                <button
+                  className={s.primary}
+                  onClick={() => {
+                    select("");
+                    bill(row.job!);
+                  }}
+                >
+                  Review invoice
+                </button>
+              )}
+            </div>
+          )}
         </Drawer>
       )}
     </section>
