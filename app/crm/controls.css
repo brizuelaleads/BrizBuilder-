@@ -35,7 +35,7 @@
 :is(#crm-app, .client-portal, .auth-page) {
   /* ---- Base -------------------------------------------------------------- */
   & :is(button, a.crm-button-primary, a.crm-button-secondary, a.crm-integration-primary, a.crm-google-calendar-link, .crm-lead-contact-actions > a, .crm-lead-status-menu > summary, .client-portal-account > a, a.auth-signin):not(:is(
-      .crm-brand-home, .crm-nav-scrim, .crm-dashboard-chart-targets > button,
+      .crm-brand-home, .crm-nav-scrim, .crm-records button, .crm-dashboard-chart-targets > button,
       .crm-dashboard-pipeline-stage, .crm-dashboard-recent-row,
       .crm-dashboard-attention-list > button, .crm-dashboard-today-list > button,
       .crm-lead-open, .crm-call-open, .crm-kanban-cards > button, .crm-kanban-card-main,

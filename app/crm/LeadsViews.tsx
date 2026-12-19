@@ -37,6 +37,8 @@ import type {
   CrmStage,
   CrmTask,
 } from "../../db/crm";
+import {Directory,Identity,Metrics,MoreActions,humanLabel,formatLeadPhone,matchesPhone} from "./RecordCards";
+import cards from "./RecordCards.module.css";
 import { Badge, dateTime, EmptyState, money, shortDate } from "./ui";
 import { LeadEditForm } from "./LeadEditForm";
 import { latestLinkedAppointment } from "../../lib/lead-corrections";
@@ -83,14 +85,14 @@ function LeadsViewSwitcher({
   onShowPipeline: () => void;
 }) {
   return (
-    <div className="crm-view-switcher" aria-label="Lead workspace view">
+    <div className={cards.switcher+" crm-records"} aria-label="Lead workspace view">
       <button
         type="button"
         className={active === "list" ? "active" : ""}
         aria-pressed={active === "list"}
         onClick={onShowList}
       >
-        List
+        Leads
       </button>
       <button
         type="button"
@@ -124,12 +126,11 @@ export function LeadsView({
   const filtered = useMemo(
     () =>
       leads.filter((lead) => {
-        const haystack =
-          `${lead.firstName} ${lead.lastName} ${lead.phone ?? ""} ${
-            lead.email ?? ""
-          } ${lead.serviceRequested} ${lead.clientName}`.toLowerCase();
+        const haystack = `${lead.firstName} ${lead.lastName} ${lead.phone ?? ""} ${
+          lead.email ?? ""
+        } ${lead.serviceRequested} ${lead.clientName}`.toLowerCase();
         return (
-          haystack.includes(query.toLowerCase()) &&
+          (haystack.includes(query.trim().toLowerCase()) || matchesPhone(lead.phone, query)) &&
           (status === "ALL" || lead.status === status) &&
           (source === "ALL" || lead.source === source)
         );
@@ -139,9 +140,7 @@ export function LeadsView({
   const pipelineValue = leads
     .filter((lead) => !["WON", "LOST", "SPAM"].includes(lead.status))
     .reduce((sum, lead) => sum + lead.estimatedValueCents, 0);
-  const wonValue = leads
-    .filter((lead) => lead.status === "WON")
-    .reduce((sum, lead) => sum + lead.finalRevenueCents, 0);
+  const wonValue = leads.filter((lead) => lead.status === "WON").reduce((sum, lead) => sum + lead.finalRevenueCents, 0);
 
   async function deleteLead(event: MouseEvent, lead: CrmLead) {
     event.stopPropagation();
@@ -151,10 +150,7 @@ export function LeadsView({
       )
     )
       return;
-    await mutate(
-      { action: "delete_lead", leadId: lead.id },
-      "Lead deleted",
-    );
+    await mutate({ action: "delete_lead", leadId: lead.id }, "Lead deleted");
   }
 
   function exportCsv() {
@@ -186,16 +182,8 @@ export function LeadsView({
       String(lead.finalRevenueCents / 100),
       lead.createdAt,
     ]);
-    const csv = [header, ...rows]
-      .map((row) =>
-        row
-          .map((cell) => `"${String(cell).replaceAll('"', '""')}"`)
-          .join(","),
-      )
-      .join("\n");
-    const url = URL.createObjectURL(
-      new Blob([csv], { type: "text/csv;charset=utf-8" }),
-    );
+    const csv = [header, ...rows].map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a");
     anchor.href = url;
     anchor.download = "brizbuilder-leads-export.csv";
@@ -205,28 +193,9 @@ export function LeadsView({
 
   return (
     <div className="crm-view crm-leads-workspace">
-      <section className="crm-page-heading crm-leads-heading">
-        <div>
-          <p>CRM</p>
-          <h2>Leads</h2>
-          <span>
-            Qualify every inquiry and keep the next action visible.
-          </span>
-        </div>
-        <div>
-          <button className="crm-button-secondary" onClick={exportCsv}>
-            Export CSV
-          </button>
-        </div>
-      </section>
+      <LeadsViewSwitcher active="list" onShowList={() => undefined} onShowPipeline={onShowPipeline} />
 
-      <LeadsViewSwitcher
-        active="list"
-        onShowList={() => undefined}
-        onShowPipeline={onShowPipeline}
-      />
-
-      <section className="crm-lead-summary-strip" aria-label="Lead summary">
+      <section className={cards.summary} aria-label="Lead summary">
         <article>
           <span>Total leads</span>
           <strong>{leads.length}</strong>
@@ -237,125 +206,95 @@ export function LeadsView({
         </article>
         <article>
           <span>Open pipeline</span>
-          <strong>{money(pipelineValue, true)}</strong>
+          <strong>{money(pipelineValue)}</strong>
         </article>
         <article>
           <span>Won revenue</span>
-          <strong>{money(wonValue, true)}</strong>
+          <strong>{money(wonValue)}</strong>
         </article>
       </section>
 
-      <section className="crm-filterbar crm-leads-toolbar">
-        <label className="crm-search">
-          <span aria-hidden="true">⌕</span>
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search name, phone, email, or service"
-            aria-label="Search leads"
-          />
-        </label>
-        <select
-          value={status}
-          onChange={(event) => setStatus(event.target.value)}
-          aria-label="Filter leads by status"
-        >
-          <option value="ALL">All statuses</option>
-          {leadStatuses.map((item) => (
-            <option key={item}>{item.replaceAll("_", " ")}</option>
-          ))}
-        </select>
-        <select
-          value={source}
-          onChange={(event) => setSource(event.target.value)}
-          aria-label="Filter leads by source"
-        >
-          <option value="ALL">All sources</option>
-          {sources.map((item) => (
-            <option key={item}>{item}</option>
-          ))}
-        </select>
-        <span>{filtered.length} results</span>
-      </section>
-
-      {filtered.length ? (
-        <section className="crm-table-panel">
-          <table className="crm-table crm-leads-table">
-            <thead>
-              <tr>
-                <th>Lead</th>
-                <th>Client</th>
-                <th>Service</th>
-                <th>Source</th>
-                <th>Status</th>
-                <th>Value</th>
-                <th>Created</th>
-                <th aria-label="Actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((lead) => (
-                <tr key={lead.id}>
-                  <td data-label="Lead">
-                    <button
-                      type="button"
-                      className="crm-lead-open"
-                      onClick={() => onOpenLead(lead)}
-                    >
-                      <span className="crm-table-person">
-                        <i>
-                          {lead.firstName[0]}
-                          {lead.lastName[0]}
-                        </i>
-                        <span>
-                          <strong>
-                            {lead.firstName} {lead.lastName}
-                          </strong>
-                          <small>
-                            {lead.phone ??
-                              lead.email ??
-                              (lead.source === "Square" ? "Square customer" : "No contact method")}
-                          </small>
-                        </span>
-                      </span>
-                    </button>
-                  </td>
-                  <td data-label="Client">{lead.clientName}</td>
-                  <td data-label="Service">{lead.serviceRequested}</td>
-                  <td data-label="Source">{lead.source}</td>
-                  <td data-label="Status">
-                    <Badge tone={statusTone(lead.status)}>
-                      {lead.status.replaceAll("_", " ")}
-                    </Badge>
-                  </td>
-                  <td data-label="Value">{money(lead.estimatedValueCents)}</td>
-                  <td data-label="Created">{shortDate(lead.createdAt)}</td>
-                  <td data-label="Actions" className="crm-lead-actions">
-                    <button
-                      type="button"
-                      className="crm-row-action"
-                      onClick={(event) => void deleteLead(event, lead)}
-                      aria-label={`Delete ${lead.firstName} ${lead.lastName}`}
-                    >
-                      Delete
-                    </button>
-                  </td>
-                </tr>
+      <Directory
+        name="leads"
+        query={query}
+        search={setQuery}
+        count={filtered.length}
+        download={exportCsv}
+        filters={
+          <>
+            <select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter leads by status">
+              <option value="ALL">All statuses</option>
+              {leadStatuses.map((item) => (
+                <option key={item}>{humanLabel(item)}</option>
               ))}
-            </tbody>
-          </table>
-        </section>
-      ) : (
-        <EmptyState
-          title="No leads match these filters"
-          description="Clear a filter or add a new lead to get started."
-          action={
-            <button className="crm-button-primary" onClick={onAddLead}>
-              Add lead
-            </button>
-          }
-        />
-      )}
+            </select>
+            <select value={source} onChange={(event) => setSource(event.target.value)} aria-label="Filter leads by source">
+              <option value="ALL">All sources</option>
+              {sources.map((item) => (
+                <option key={item}>{item}</option>
+              ))}
+            </select>
+          </>
+        }
+      >
+        {filtered.map((lead) => {
+          const name = [lead.firstName, lead.lastName].filter(Boolean).join(" ") || "Unnamed lead";
+          const value = lead.status === "WON" ? lead.finalRevenueCents : lead.estimatedValueCents;
+          const booked = lead.appointmentStart && lead.status === "APPOINTMENT_BOOKED";
+          return (
+            <article className={cards.card} key={lead.id}>
+              <Identity
+                name={name}
+                subtitle={lead.clientName}
+                status={humanLabel(lead.status)}
+                tone={statusTone(lead.status)}
+                open={() => onOpenLead(lead)}
+              />
+              <div className={cards.facts}>
+                <div>
+                  <FileText />
+                  <strong title={lead.serviceRequested}>{lead.serviceRequested || "No service specified"}</strong>
+                </div>
+                <div>
+                  {lead.phone ? <Phone /> : <Mail />}
+                  <span>{lead.phone ? formatLeadPhone(lead.phone) : lead.email || "No contact method"}</span>
+                </div>
+              </div>
+              <Metrics
+                items={[
+                  [lead.status === "WON" ? "Revenue" : "Estimate", money(value)],
+                  ["Source", lead.source || "Unknown"],
+                  ["Score", lead.leadScore],
+                ]}
+              />
+              <footer>
+                <small title={"Added " + dateTime(lead.createdAt)}>
+                  {booked ? dateTime(lead.appointmentStart) : "Added " + shortDate(lead.createdAt)}
+                </small>
+                <button className={cards.primary} onClick={() => onOpenLead(lead)}>
+                  View lead <ArrowRight />
+                </button>
+                <MoreActions name={name}>
+                  <button type="button" className="danger" onClick={(event) => void deleteLead(event, lead)}>
+                    Delete lead
+                  </button>
+                </MoreActions>
+              </footer>
+            </article>
+          );
+        })}
+        {!filtered.length && (
+          <EmptyState
+            title="No leads match these filters"
+            description="Clear a filter or add a new lead to get started."
+            action={
+              <button className="crm-button-primary" onClick={onAddLead}>
+                Add lead
+              </button>
+            }
+          />
+        )}
+      </Directory>
     </div>
   );
 }
@@ -425,7 +364,7 @@ export function PipelineView({
             (lead) => lead.stageId === stage.id,
           );
           const total = stageLeads.reduce(
-            (sum, lead) => sum + lead.estimatedValueCents,
+            (sum, lead) => sum + (lead.status === "WON" ? lead.finalRevenueCents : lead.estimatedValueCents),
             0,
           );
           return (
@@ -446,7 +385,7 @@ export function PipelineView({
                   </strong>
                   <span>{stageLeads.length}</span>
                 </div>
-                <small>{money(total)} estimated</small>
+                <small>{money(total)} {stage.isWon ? "won" : "value"}</small>
               </header>
               <div className="crm-kanban-cards">
                 {stageLeads.map((lead) => (
@@ -463,16 +402,17 @@ export function PipelineView({
                   >
                     <button
                       type="button"
-                      className="crm-kanban-card-main"
+                      className={"crm-kanban-card-main "+cards.pipeline}
                       onClick={() => onOpenLead(lead)}
                     >
+                      <i aria-hidden="true">{lead.firstName[0]}{lead.lastName[0]}</i>
                       <span>
                         <strong>
                           {lead.firstName} {lead.lastName}
                         </strong>
                         <small>{lead.serviceRequested}</small>
                       </span>
-                      <b>{money(lead.estimatedValueCents)}</b>
+                      <b>{money(lead.status==="WON"?lead.finalRevenueCents:lead.estimatedValueCents)}</b>
                     </button>
                     <div>
                       <Badge tone={statusTone(lead.status)}>
@@ -618,17 +558,6 @@ type LeadDetailTab =
   | "tasks"
   | "files"
   | "transcript";
-
-function formatLeadPhone(value: string | null) {
-  if (!value) return "Not provided";
-  const digits = value.replace(/\D/gu, "");
-  const local =
-    digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
-  if (local.length === 10) {
-    return `(${local.slice(0, 3)}) ${local.slice(3, 6)}-${local.slice(6)}`;
-  }
-  return value;
-}
 
 function humanizeLeadValue(value: string) {
   return value

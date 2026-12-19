@@ -1497,6 +1497,8 @@ export function CrmApp({
           <FoundationContactsView
             contacts={filteredContacts}
             clients={data.clients}
+            leads={workspaceLeads}
+            onOpenLead={openLead}
             calls={data.calls}
             onAddContact={() => setModal("contact")}
           />
@@ -1546,6 +1548,7 @@ export function CrmApp({
           <ClientsView
             clients={data.clients}
             leads={data.leads}
+            onOpen={(id) => { setSelectedClientId(id); navigate("dashboard"); }}
             onDeleted={() => setSelectedClientId("all")}
             mutate={mutate}
             canDelete={data.viewer.permissions.includes("clients.delete")}
