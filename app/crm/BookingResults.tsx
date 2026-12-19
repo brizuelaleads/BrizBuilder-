@@ -1,14 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { CalendarCheck, Plus, Trash2 } from "lucide-react";
 import type {
   CrmAdSpendEntry,
   CrmAppointment,
-  CrmMetaAdInsight,
-  CrmWebsiteDay,
 } from "../../db/crm";
-import { buildBookingFunnel } from "../../lib/booking-funnel";
+import type { BookingFunnel } from "../../lib/booking-funnel";
 import styles from "./BookingResults.module.css";
 
 // The booking results for service businesses whose customers book online:
@@ -46,6 +44,17 @@ function pct(value: number | null) {
   return `${n >= 10 || n === 0 ? Math.round(n) : n.toFixed(1)}%`;
 }
 
+/** Where the ad spend went, such as "Meta $400 and Google $100". */
+export function platformSpendNote(spend: BookingFunnel["spend"]) {
+  const parts = [
+    ...(spend.metaCents ? [["Meta", spend.metaCents] as const] : []),
+    ...spend.other.map((row) => [PLATFORM_NAMES[row.platform] ?? row.platform, row.cents] as const),
+  ];
+  if (!parts.length) return "No ad spend recorded";
+  if (parts.length === 1) return `${parts[0][0]} ads`;
+  return parts.map(([name, cents]) => `${name} ${money(cents)}`).join(", ");
+}
+
 type Tile = {
   label: string;
   value: string | null;
@@ -55,14 +64,12 @@ type Tile = {
 };
 
 export function BookingResults({
-  insights,
+  funnel,
   appointments,
-  websiteDays,
   spendEntries,
   rangeStart,
   rangeLabel,
   metaAdsConnected,
-  metaSharing,
   hasSquareBookings,
   selectedClientId,
   canManage,
@@ -70,14 +77,12 @@ export function BookingResults({
   onOpenConnections,
   onOpenWebsites,
 }: {
-  insights: CrmMetaAdInsight[];
+  funnel: BookingFunnel;
   appointments: CrmAppointment[];
-  websiteDays: CrmWebsiteDay[];
   spendEntries: CrmAdSpendEntry[];
   rangeStart: string | null;
   rangeLabel: string;
   metaAdsConnected: boolean;
-  metaSharing: boolean;
   hasSquareBookings: boolean;
   selectedClientId: string;
   canManage: boolean;
@@ -95,20 +100,6 @@ export function BookingResults({
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
 
-  const funnel = useMemo(
-    () =>
-      buildBookingFunnel({
-        insights,
-        spendEntries,
-        websiteDays,
-        appointments,
-        rangeStart,
-        metaAdsConnected,
-        metaSharing,
-      }),
-    [insights, spendEntries, websiteDays, appointments, rangeStart, metaAdsConnected, metaSharing],
-  );
-
   const spendInRange = spendEntries.filter((entry) => rangeStart == null || entry.spentOn >= rangeStart);
   const { spend, visitors, attempts, confirmed, verified } = funnel;
   const deliveries = appointments.filter(
@@ -116,10 +107,6 @@ export function BookingResults({
   );
   const sentToMeta = deliveries.filter((appointment) => appointment.metaStatus === "sent").length;
   const refusedByMeta = deliveries.filter((appointment) => appointment.metaStatus === "failed").length;
-  const spendParts = [
-    ...(spend.metaCents ? [`Meta ${money(spend.metaCents)}`] : []),
-    ...spend.other.map((row) => `${PLATFORM_NAMES[row.platform] ?? row.platform} ${money(row.cents)}`),
-  ];
   const verifiedFix =
     funnel.verifiedMissing === "sharing_off"
       ? { label: "Turn on booking sharing", onClick: onOpenConnections }
@@ -135,7 +122,7 @@ export function BookingResults({
     {
       label: "Advertising spend",
       value: spend.totalCents || metaAdsConnected || spendInRange.length ? money(spend.totalCents) : null,
-      note: spendParts.length > 1 ? spendParts.join(" · ") : spendParts.length ? `${spendParts[0].split(" ")[0]} ads` : "No ad spend recorded",
+      note: platformSpendNote(spend),
     },
     {
       label: "Website visitors",

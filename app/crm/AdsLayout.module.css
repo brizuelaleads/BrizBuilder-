@@ -1,0 +1,45 @@
+/* The Ads tab's frame: three sections on one grid. Wherever two cards share a
+   row, the split is the same two thirds and one third, so edges line up from
+   one section to the next. Sections measure themselves, not the window, since
+   the sidebar takes a share of it. */
+.page { display: grid; gap: 40px; min-width: 0; }
+:is(:global(.crm-ads-notice), :global(.crm-ads-toast)) + .page { margin-top: 12px; }
+.section { container-type: inline-size; min-width: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0 0 14px; }
+.page .head h2 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 650; letter-spacing: -.02em; color: var(--crm-ink); }
+.page .head p { margin: 0; font-size: 14px; line-height: 22px; color: var(--crm-muted); }
+.stack { display: grid; gap: 16px; min-width: 0; }
+.stack > * { min-width: 0; margin: 0; }
+.split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.split > * { min-width: 0; margin: 0; }
+
+/* The return card is the narrow one now, so it reads top to bottom. */
+:global(#crm-app) .score { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; }
+:global(#crm-app) .score :global(.crm-ads-score-answer) { padding: 24px; border-right: 0; border-bottom: 1px solid var(--crm-line); }
+:global(#crm-app) .score :global(.crm-ads-score-answer) > strong { font-size: 40px; line-height: 46px; }
+:global(#crm-app) .score :global(.crm-ads-score-money) { padding: 20px 24px; }
+:global(#crm-app) .score :global(.crm-ads-money) > div { grid-template-columns: 48px minmax(0, 1fr); }
+:global(#crm-app) .score :global(.crm-ads-money) dd > strong { min-width: 64px; font-size: 18px; }
+
+:global(#crm-app) .stack :global(.crm-ads-footnote) { padding: 12px 24px 14px; border-top: 1px solid var(--crm-line); }
+
+/* The daily chart fills its card, so both cards in the row end together. */
+.trend { display: flex; flex-direction: column; }
+:global(#crm-app) .trend :global(.crm-ads-daily) { flex: 1; grid-template-rows: minmax(112px, 1.5fr) minmax(72px, 1fr) auto; }
+:global(#crm-app) .trend :global(.crm-ads-daily-hits) { height: auto; bottom: 44px; }
+
+@container (max-width: 900px) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+}
+/* A tablet keeps the table; a phone turns its rows into cards (controls.css). */
+@media (min-width: 761px) {
+  @container (max-width: 900px) {
+    :global(#crm-app) .campaigns :global(.crm-ads-table) { font-size: 13px; }
+    :global(#crm-app) .campaigns :global(.crm-ads-table) :is(th, td) { padding-inline: 7px; }
+    :global(#crm-app) .campaigns :global(.crm-ads-table-name) { min-width: 150px; }
+  }
+}
+:global(#crm-app) .campaigns :global(.crm-empty) { min-height: 0; padding: 32px 24px; border: 0; background: none; box-shadow: none; }
+@media (max-width: 640px) {
+  .page { gap: 32px; }
+}

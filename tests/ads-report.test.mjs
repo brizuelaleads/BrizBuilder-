@@ -339,17 +339,23 @@ test("the tab is always open, covers every setup state and offers the snippet", 
 const has = (source, text) => assert.ok(source.includes(text), `${text} is present`);
 
 test("the tab answers one question first, then keeps every figure", () => {
-  // The Dashboard's panel style, but a layout of its own: a report card, the
-  // path to a customer, day by day, the wider lead picture and one table.
+  // Three sections, each a question: the money, the bookings, the campaigns.
+  const order = ['title="Money"', "<RevenueOverview", "Every $1 you spent", 'title={takesBookings ? "Bookings" : "Results"}',
+    "{bookingResults}\n", "From ad to customer", 'title="Your ads"', "crm-ads-campaigns-title", "layout.trend", "Ads and everything else"]
+    .map((mark) => adsView.lastIndexOf(mark));
+  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), "the sections keep their order");
   has(adsView, 'className="crm-view crm-dashboard-view crm-ads-view"');
   has(adsView, "Every $1 you spent on ads brought back");
-  has(adsView, "<strong>{backPerDollar(totals.roas)}</strong>");
+  has(adsView, "<strong>{backPerDollar(paid.roas)}</strong>");
   has(adsView, "spentCents={hasMetaData ? totals.spendCents : null}");
-  has(adsView, "earnedCents={hasMetaData ? totals.revenueCents : null}");
-  has(adsView, "{ratio(totals.roas)} return on ad spend");
+  has(adsView, "earnedCents={hasMetaData ? paid.revenueCents : null}");
+  has(adsView, "{ratio(paid.roas)} return on ad spend");
+  // Leads traced to a campaign come first; Meta's verified bookings speak only
+  // for a business that has none.
+  has(adsView, "totals.leads === 0 && verified != null && verified.bookings > 0");
   // Every step from seeing an ad to becoming a customer, with what each cost
   // and the share that moved on, so a drop-off is visible where it happens.
-  has(adsView, "<h3>From ad to customer</h3>");
+  has(adsView, '<h3>{paid.byMeta ? "From ad to booking" : "From ad to customer"}</h3>');
   for (const step of ["saw your ads", "clicked", "became leads", "booked a job", "became customers"])
     has(adsView, `label="${step}"`);
   for (const rate of [
@@ -423,7 +429,7 @@ test("a campaign opens in a drawer that reads top to bottom", () => {
   assert.match(adsView, /aria-modal="true"/);
   // Kept simple on purpose: spent, earned, back per $1 and a verdict.
   assert.match(adsView, /aria-label="Campaign summary"/);
-  assert.match(adsView, /<Verdict roas=\{campaign\.roas\} \/>/);
+  assert.match(adsView, /<Verdict roas=\{earnedRoas\} \/>/);
   for (const label of ["Spent", "Earned", "Back per $1"])
     assert.ok(adsView.includes(`<dt>${label}</dt>`), `${label} is in the campaign summary`);
   // Each ad is one card with one line of numbers: spent, leads, won.

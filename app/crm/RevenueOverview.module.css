@@ -1,0 +1,50 @@
+.panel { --won: #14804a; --booked: #3b6fd4; display: flex; flex-direction: column; }
+:global(#crm-app[data-theme="glass"]) .panel { --won: #2fa36b; --booked: #5b8def; }
+
+/* Revenue − ad spend = left after ads. The signs are drawn on the dividers. */
+.sum { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto; margin: 0; border-bottom: 1px solid var(--crm-line); }
+.sum > div { position: relative; display: grid; grid-row: span 3; grid-template-rows: subgrid; align-items: end; gap: 2px; min-width: 0; padding: 22px 24px 20px 32px; border-left: 1px solid var(--crm-line); }
+.sum > .revenue { padding-left: 24px; border-left: 0; }
+.sum dt { font-size: 13px; font-weight: 500; color: var(--crm-muted); }
+.sum dd { margin: 0; }
+.sum dd:not(.note) { font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -.02em; color: var(--crm-ink); }
+.sum .revenue dd:not(.note) { font-size: 48px; line-height: 54px; font-weight: 650; letter-spacing: -.04em; }
+.sum dd.negative:not(.note) { color: #a11d32; }
+:global(#crm-app[data-theme="glass"]) .sum dd.negative:not(.note) { color: #ff8a9b; }
+.sum .note { align-self: start; }
+.note { font-size: 12px; line-height: 17px; color: var(--crm-muted); overflow-wrap: anywhere; }
+.minus::before, .equals::before { position: absolute; top: 50%; left: 0; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--crm-line); border-radius: 999px; background: var(--crm-card); color: var(--crm-ink); font-size: 17px; line-height: 1; transform: translate(-50%, -50%); }
+.minus::before { content: "\2212" / ""; }
+.equals::before { content: "=" / ""; }
+:global(#crm-app[data-theme="glass"]) :is(.minus, .equals)::before { background: #1b1b1d; }
+
+.chart { position: relative; flex: 1; display: grid; grid-template-rows: auto minmax(120px, 1fr) auto; gap: 10px; padding: 18px 24px 16px; }
+.key { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font-size: 12px; line-height: 18px; color: var(--crm-muted); }
+.key ul { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
+.key li { display: flex; align-items: center; gap: 6px; }
+.key i { width: 10px; height: 10px; border-radius: 3px; }
+.won { background: var(--won); }
+.booked { background: var(--booked); }
+.bars { display: flex; align-items: stretch; border-bottom: 1px solid var(--crm-line); }
+.bars > span { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; min-width: 0; padding: 0 1px; cursor: crosshair; }
+.bars i { flex-shrink: 0; width: 100%; max-width: 24px; transition: opacity .12s ease; }
+.bars i:first-child { border-radius: 4px 4px 0 0; }
+.bars .dim i { opacity: .4; }
+.bars > p { align-self: center; margin: 0 auto; padding: 0 12px; text-align: center; font-size: 13px; line-height: 20px; color: var(--crm-muted); }
+.axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--crm-muted); }
+.tip { position: absolute; top: 40px; z-index: 2; display: grid; gap: 2px; min-width: 168px; padding: 8px 12px; border: 1px solid var(--crm-line); border-radius: 8px; background: var(--crm-card); box-shadow: 0 8px 24px rgb(0 0 0 / 12%); font-size: 12px; color: var(--crm-muted); transform: translateX(-50%); pointer-events: none; }
+:global(#crm-app[data-theme="glass"]) .tip { background: #1b1b1d; }
+.tip time, .tip strong { color: var(--crm-ink); font-weight: 600; }
+.foot { margin: 0; padding: 12px 24px 16px; border-top: 1px solid var(--crm-line); font-size: 12px; line-height: 18px; color: var(--crm-muted); }
+
+@container (max-width: 620px) {
+  .sum { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(6, auto); }
+  .sum > .revenue { grid-column: 1 / -1; padding: 20px; }
+  .sum > .minus { border-left: 0; padding: 18px 20px 16px; border-top: 1px solid var(--crm-line); }
+  .sum > .equals { border-top: 1px solid var(--crm-line); padding: 18px 20px 16px 26px; }
+  .minus::before { top: 0; left: 34px; }
+  .sum .revenue dd:not(.note) { font-size: 42px; line-height: 48px; }
+  .sum dd:not(.note) { font-size: 24px; line-height: 32px; }
+  .chart, .foot { padding-inline: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { .bars i { transition: none; } }
