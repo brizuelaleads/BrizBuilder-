@@ -3,6 +3,8 @@ import {
   finishSupabaseGoogleConnect,
 } from "../../../../../db/supabase-crm";
 
+import { clearReturn, returnsToOnboarding } from "../../../../../lib/connect-return";
+
 export const dynamic = "force-dynamic";
 
 function noStoreRedirect(url: URL) {
@@ -23,7 +25,9 @@ export async function GET(request: Request) {
   const redirect = new URL("/dashboard", request.url);
   redirect.searchParams.set(
     "view",
-    calendarConnection ? "calendar" : "profiles",
+    returnsToOnboarding(request)
+      ? "onboarding"
+      : calendarConnection ? "calendar" : "profiles",
   );
   try {
     if (requestUrl.searchParams.get("error")) {
@@ -55,5 +59,5 @@ export async function GET(request: Request) {
       error instanceof Error ? error.message : "Google connection failed.",
     );
   }
-  return noStoreRedirect(redirect);
+  return clearReturn(request, noStoreRedirect(redirect));
 }

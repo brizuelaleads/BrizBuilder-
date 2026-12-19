@@ -16,9 +16,10 @@ export function isBookingOnly(scopes: unknown): boolean {
 }
 
 export function requestedSquareScopes(invoices: readonly string[], existing: unknown,
-  purpose: "invoices" | "bookings" | "services") {
+  purpose: "invoices" | "bookings" | "services" | "all") {
   // Preserve active grants when an owner explicitly adds another feature.
-  const billing = purpose === "invoices" || (Array.isArray(existing) && existing.includes("INVOICES_WRITE"));
+  // "all" is onboarding: invoices and bookings in one approval.
+  const billing = purpose === "invoices" || purpose === "all" || (Array.isArray(existing) && existing.includes("INVOICES_WRITE"));
   const bookings = purpose !== "invoices" || canReadBookings(existing);
   // ITEMS_READ lets the Ads tab value a booking at its service price. It is
   // requested with bookings but never required to read them.

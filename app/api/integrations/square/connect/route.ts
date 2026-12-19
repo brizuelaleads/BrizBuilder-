@@ -1,6 +1,8 @@
 import { getChatGPTUser } from "../../../../chatgpt-auth";
 import { beginSquareConnect, parseSquareScope } from "../../../../../db/supabase-square";
 
+import { startedFromOnboarding, withReturn } from "../../../../../lib/connect-return";
+
 export const dynamic = "force-dynamic";
 
 function noStoreRedirect(location: string | URL) {
@@ -20,14 +22,14 @@ export async function GET(request: Request) {
 
   const params = new URL(request.url).searchParams;
   const back = new URL("/dashboard", request.url);
-  back.searchParams.set("view", "payments");
+  back.searchParams.set("view", startedFromOnboarding(request) ? "onboarding" : "payments");
   try {
     const scope = parseSquareScope(params.get("scope"), params.get("clientId"));
     if (scope.kind === "client") back.searchParams.set("client", scope.clientId);
     else back.searchParams.set("payments_scope", "agency");
     const feature = params.get("purpose");
-    const purpose = feature === "services" || feature === "bookings" ? feature : "invoices";
-    return noStoreRedirect(await beginSquareConnect(user, scope, purpose));
+    const purpose = feature === "services" || feature === "bookings" || feature === "all" ? feature : "invoices";
+    return withReturn(request, noStoreRedirect(await beginSquareConnect(user, scope, purpose)));
   } catch (error) {
     back.searchParams.set(
       "connection_error",

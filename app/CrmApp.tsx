@@ -17,6 +17,7 @@ import {
   ChartNoAxesCombined,
   Check,
   CircleUserRound,
+  ClipboardCheck,
   ContactRound,
   CreditCard,
   Database,
@@ -93,6 +94,7 @@ import { GoogleProfilesView } from "./crm/GoogleProfilesView";
 import { PaymentsView } from "./crm/PaymentsView";
 import { ReviewsView } from "./crm/ReviewsView";
 import { SocialView } from "./crm/SocialView";
+import { OnboardingView } from "./crm/OnboardingView";
 import { AiConnectorView } from "./crm/AiConnectorView";
 import { CallsView } from "./crm/CallsView";
 import { Badge, BusinessMark, EmptyState, initials, Modal } from "./crm/ui";
@@ -111,6 +113,7 @@ type View =
   | "calendar"
   | "tasks"
   | "clients"
+  | "onboarding"
   | "reports"
   | "ads"
   | "websites"
@@ -168,6 +171,8 @@ type NavItem = {
 };
 
 const clientNavigation: NavItem[] = [
+  // Shown to a client only while their setup is open.
+  { id: "onboarding", label: "Onboarding", icon: <ClipboardCheck />, section: "MAIN" },
   { id: "dashboard", label: "Dashboard", icon: <LayoutDashboard />, section: "MAIN" },
   { id: "leads", label: "Leads", icon: <UserRoundSearch />, section: "MAIN" },
   { id: "pipeline", label: "Pipeline", icon: <Funnel />, section: "MAIN" },
@@ -276,6 +281,14 @@ const agencyNavigation: NavItem[] = [
     id: "clients",
     label: "Sub-accounts",
     icon: <BriefcaseBusiness />,
+    section: "BUSINESS",
+    agencyOnly: true,
+    permission: "clients.manage",
+  },
+  {
+    id: "onboarding",
+    label: "Onboarding",
+    icon: <ClipboardCheck />,
     section: "BUSINESS",
     agencyOnly: true,
     permission: "clients.manage",
@@ -440,6 +453,7 @@ export function CrmApp({
   const canOpenSeoProfile = data.viewer.isAgency && data.viewer.permissions.includes("profiles.manage");
   const visibleNav = navigation.filter((item) =>
     item.id !== "reviews" && item.id !== "profiles" &&
+    (item.id !== "onboarding" || data.onboarding !== undefined) &&
     canAccessNavigationItem(
       item,
       data.viewer.isAgency,
@@ -462,6 +476,7 @@ export function CrmApp({
   // Hidden legacy routes remain available to roles that historically had
   // access, while agency-only routes are rejected for true client sessions.
   const accessibleSecondaryViews = agencyNavigation.filter((item) =>
+    (item.id !== "onboarding" || data.onboarding !== undefined) &&
     canAccessNavigationItem(
       item,
       data.viewer.isAgency,
@@ -581,6 +596,13 @@ export function CrmApp({
       )
         setSelectedClientId(requestedClient);
       setInitialWorkspaceResolved(true);
+      // A client with setup left to do starts there, unless a link named a page.
+      if (!query.has("view") && initialData.onboarding?.waitingOnClient) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("view", "onboarding");
+        window.history.replaceState({}, "", url);
+        window.dispatchEvent(new Event(viewChangeEvent));
+      }
       const connectionError = query.get("connection_error");
       if (connectionError) setError(connectionError);
       if (query.get("connected") === "twilio") {
@@ -606,7 +628,7 @@ export function CrmApp({
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [initialData.clients, initialData.viewer.isAgency]);
+  }, [initialData.clients, initialData.onboarding, initialData.viewer.isAgency]);
 
   const workspaceLeads = useMemo(
     () =>
@@ -1694,10 +1716,23 @@ export function CrmApp({
             googleAccess={{
               configured: data.googleProfileRuntime.configured,
               connectCalendar: data.viewer.permissions.includes("calendar.connect"),
-              connectProfile: data.viewer.permissions.includes("profiles.connect"),
+              // Clients link theirs from Onboarding, which can also pick a location.
+              connectProfile: data.viewer.isAgency && data.viewer.permissions.includes("profiles.connect"),
               manageProfile: accessibleSecondaryViews.some((item) => item.id === "profiles"),
             }}
             onOpenView={(next) => navigate(next)}
+          />
+        )}
+        {view === "onboarding" && (
+          <OnboardingView
+            clients={data.clients}
+            team={data.team}
+            selectedClientId={effectiveSelectedClientId ?? ""}
+            businessName={workspaceName}
+            organizationName={data.organization.name}
+            canInvite={data.viewer.permissions.includes("team.manage")}
+            onInvite={() => setModal("invite")}
+            logoFor={logoFor}
           />
         )}
         {view === "phone-system" && (

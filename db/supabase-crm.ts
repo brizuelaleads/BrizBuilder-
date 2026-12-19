@@ -371,6 +371,9 @@ const rolePermissions: Record<CrmRole, CrmPermission[]> = {
   AGENCY_ADMIN: lbAdminPermissions,
   AGENCY_MEMBER: lbTeamMemberPermissions,
   CLIENT_OWNER: [
+    // Their own Google listing, linked from Onboarding. Running it stays with
+    // profiles.manage, which is the agency's.
+    "profiles.connect",
     "contacts.write",
     "contacts.import",
     "companies.write",
@@ -3511,6 +3514,30 @@ function mapWorkflowRun(row: AnyRecord): CrmWorkflowRun {
   };
 }
 
+/**
+ * Whether this person has an Onboarding tab, and whether it is waiting on them.
+ * Undefined hides the tab, including while the tables are not migrated yet.
+ */
+async function onboardingState(context: TenantContext): Promise<CrmBootstrap["onboarding"]> {
+  const isClient = Boolean(context.clientId);
+  if (isClient
+    ? !["CLIENT_OWNER", "CLIENT_MANAGER"].includes(context.role)
+    : !rolePermissions[context.role].includes("clients.manage"))
+    return undefined;
+  const request = supabase()
+    .from("client_onboardings")
+    .select("client_done_at")
+    .eq("organization_id", context.organizationId)
+    .is("finished_at", null);
+  const { data, error } = await (isClient ? request.eq("client_id", context.clientId!) : request).limit(1);
+  if (error) {
+    console.error("Onboarding is unavailable.", error.message);
+    return undefined;
+  }
+  if (!isClient) return { waitingOnClient: false };
+  return data.length ? { waitingOnClient: !data[0].client_done_at } : undefined;
+}
+
 export async function getSupabaseCrmBootstrap(
   user: ChatGPTUser,
 ): Promise<CrmBootstrap> {
@@ -3526,6 +3553,7 @@ export async function getSupabaseCrmBootstrap(
     return applyClientScope(context, builder, clientColumn);
   };
   const allowedClientIds = clientAccessList(context);
+  const onboardingRequest = onboardingState(context);
   const stageQuery = supabase()
     .from("pipeline_stages")
     .select(allowedClientIds ? "*,pipelines!inner(client_id)" : "*")
@@ -4320,6 +4348,7 @@ export async function getSupabaseCrmBootstrap(
     squareAppointments,
     squareMode: squareEnvironment(),
     socialPlannerAvailable: true,
+    onboarding: await onboardingRequest,
     featureFlags: defaultFeatureFlags(clientRows),
     auditLogs: auditRows.map((row: AnyRecord): CrmAuditLog => ({
       id: String(row.id),

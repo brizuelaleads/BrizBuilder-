@@ -24,7 +24,6 @@ const AGENCY_ONLY_PERMISSIONS = [
   "ai_connector.manage",
   "custom_data.manage",
   "profiles.manage",
-  "profiles.connect",
   "billing.read_shared",
   "clients.manage",
   "clients.delete",
@@ -34,6 +33,8 @@ const AGENCY_ONLY_PERMISSIONS = [
 ];
 
 const CLIENT_TABS = [
+  // Present only while that client has an onboarding open.
+  ["onboarding", "Onboarding", "ClipboardCheck", "MAIN"],
   ["dashboard", "Dashboard", "LayoutDashboard", "MAIN"],
   ["leads", "Leads", "UserRoundSearch", "MAIN"],
   ["pipeline", "Pipeline", "Funnel", "MAIN"],
@@ -71,6 +72,7 @@ const AGENCY_TABS = [
   ["reports", "Reports", "ChartNoAxesCombined", "BUSINESS"],
   ["payments", "Payments", "CreditCard", "BUSINESS"],
   ["clients", "Sub-accounts", "BriefcaseBusiness", "BUSINESS"],
+  ["onboarding", "Onboarding", "ClipboardCheck", "BUSINESS"],
   ["team", "Team", "UsersRound", "BUSINESS"],
   ["ai", "AI Connector", "Sparkles", "TOOLS"],
   ["custom-data", "Custom data", "Database", "TOOLS"],
@@ -87,6 +89,7 @@ const AGENCY_ONLY_TABS = new Set([
   "funnels",
   "payments",
   "clients",
+  "onboarding",
   "ai",
   "custom-data",
   "audit",
@@ -105,6 +108,7 @@ const NAV_PERMISSIONS = new Map([
   ["reports", "reports.read"],
   ["payments", "payments.manage"],
   ["clients", "clients.manage"],
+  ["onboarding", "clients.manage"],
   ["team", "team.manage"],
   ["ai", "ai_connector.manage"],
   ["custom-data", "custom_data.manage"],
@@ -231,6 +235,11 @@ test("client roles keep exactly the capabilities their own tabs need", () => {
   ]) {
     assert.ok(owner.includes(permission), `CLIENT_OWNER needs ${permission}`);
   }
+  // The owner may link their own Google listing. Nobody else at the business
+  // may, nor may a plain agency team member, and running it stays agency-only.
+  assert.ok(owner.includes("profiles.connect"));
+  for (const role of ["CLIENT_MANAGER", "CLIENT_EMPLOYEE", "LB_TEAM_MEMBER"])
+    assert.ok(!rolePermissions(supabaseSource, role).includes("profiles.connect"));
   // Only the owner may manage their own staff.
   assert.ok(owner.includes("team.manage"));
   assert.ok(!rolePermissions(supabaseSource, "CLIENT_MANAGER").includes("team.manage"));
@@ -319,10 +328,10 @@ test("client deep links cannot bypass agency-only and permission route gates", (
   );
   assert.doesNotMatch(appSource, /nestedViews\.includes\(requested\)/);
   const clientIds = new Set(CLIENT_TABS.map(([id]) => id));
-  // Connections and Payments are deliberately shared: both are scoped to the
-  // client's own business on the server.
+  // Connections, Payments and Onboarding are deliberately shared: each is
+  // scoped to the client's own business on the server.
   for (const id of AGENCY_ONLY_TABS) {
-    if (id !== "connections" && id !== "payments")
+    if (!["connections", "payments", "onboarding"].includes(id))
       assert.ok(!clientIds.has(id), `${id} leaked into client navigation`);
   }
 });

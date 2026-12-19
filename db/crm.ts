@@ -60,7 +60,7 @@ const rolePermissions: Record<CrmRole, CrmPermission[]> = {
   AGENCY_OWNER: fullAccessPermissions,
   AGENCY_ADMIN: lbAdminPermissions,
   AGENCY_MEMBER: lbTeamMemberPermissions,
-  CLIENT_OWNER: ["contacts.write", "contacts.import", "companies.write", "opportunities.write", "tasks.write", "appointments.write", "calendar.connect", "websites.manage", "call_tracking.manage", "reviews.read", "reviews.reply", "reviews.request", "reviews.settings.manage", "messages.write", "social.plan", "social.review", "team.manage"],
+  CLIENT_OWNER: ["profiles.connect", "contacts.write", "contacts.import", "companies.write", "opportunities.write", "tasks.write", "appointments.write", "calendar.connect", "websites.manage", "call_tracking.manage", "reviews.read", "reviews.reply", "reviews.request", "reviews.settings.manage", "messages.write", "social.plan", "social.review", "team.manage"],
   CLIENT_MANAGER: ["contacts.write", "contacts.import", "companies.write", "opportunities.write", "tasks.write", "appointments.write", "calendar.connect", "websites.manage", "reviews.read", "reviews.reply", "reviews.request", "reviews.settings.manage", "messages.write", "social.plan", "social.review"],
   CLIENT_EMPLOYEE: ["contacts.write", "companies.write", "opportunities.write", "tasks.write", "appointments.write", "reviews.read", "messages.write"],
 };
@@ -775,6 +775,8 @@ export type CrmBootstrap = {
    */
   squareMode?: "sandbox" | "production";
   socialPlannerAvailable?: boolean;
+  /** Present only for people who have an Onboarding tab. Absent on D1. */
+  onboarding?: { waitingOnClient: boolean };
   auditLogs: CrmAuditLog[];
   stages: CrmStage[];
   tasks: CrmTask[];

@@ -661,7 +661,7 @@ export async function getSquareWorkspace(
 export async function beginSquareConnect(
   user: ChatGPTUser,
   scope: SquareScope,
-  purpose: "bookings" | "services" | "invoices" = "invoices",
+  purpose: "bookings" | "services" | "invoices" | "all" = "invoices",
 ): Promise<string> {
   const { context, clientId } = await authorize(user, scope, "connect");
   if (purpose !== "invoices" && !clientId) throw new Error("Choose a business for bookings.");

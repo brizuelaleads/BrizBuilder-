@@ -1,6 +1,8 @@
 import { getChatGPTUser } from "../../../../chatgpt-auth";
 import { beginSupabaseGoogleConnect } from "../../../../../db/supabase-crm";
 
+import { startedFromOnboarding, withReturn } from "../../../../../lib/connect-return";
+
 export const dynamic = "force-dynamic";
 
 function noStoreRedirect(location: string | URL) {
@@ -19,10 +21,10 @@ export async function GET(request: Request) {
   if (!user) return noStoreRedirect(new URL("/", request.url));
   try {
     const clientId = new URL(request.url).searchParams.get("clientId") ?? "";
-    return noStoreRedirect(await beginSupabaseGoogleConnect(user, clientId));
+    return withReturn(request, noStoreRedirect(await beginSupabaseGoogleConnect(user, clientId)));
   } catch (error) {
     const url = new URL("/dashboard", request.url);
-    url.searchParams.set("view", "profiles");
+    url.searchParams.set("view", startedFromOnboarding(request) ? "onboarding" : "profiles");
     const clientId = new URL(request.url).searchParams.get("clientId") ?? "";
     if (clientId) url.searchParams.set("client", clientId);
     url.searchParams.set(

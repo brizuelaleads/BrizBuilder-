@@ -1,6 +1,8 @@
 import { getChatGPTUser } from "../../../../chatgpt-auth";
 import { cancelSquareConnect, finishSquareConnect } from "../../../../../db/supabase-square";
 
+import { clearReturn, returnsToOnboarding } from "../../../../../lib/connect-return";
+
 export const dynamic = "force-dynamic";
 
 function noStoreRedirect(url: URL) {
@@ -18,7 +20,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const state = params.get("state") ?? "";
   const redirect = new URL("/dashboard", request.url);
-  redirect.searchParams.set("view", "payments");
+  redirect.searchParams.set("view", returnsToOnboarding(request) ? "onboarding" : "payments");
 
   try {
     // The connection is only ever completed inside the signed-in session of
@@ -42,5 +44,5 @@ export async function GET(request: Request) {
         : "You do not have permission to connect Square for this business.",
     );
   }
-  return noStoreRedirect(redirect);
+  return clearReturn(request, noStoreRedirect(redirect));
 }

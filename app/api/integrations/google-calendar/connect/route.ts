@@ -1,6 +1,8 @@
 import { getChatGPTUser } from "../../../../chatgpt-auth";
 import { beginSupabaseGoogleCalendarConnect } from "../../../../../db/supabase-crm";
 
+import { startedFromOnboarding, withReturn } from "../../../../../lib/connect-return";
+
 export const dynamic = "force-dynamic";
 
 function noStoreRedirect(location: string | URL) {
@@ -20,12 +22,13 @@ export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   const clientId = requestUrl.searchParams.get("clientId") ?? "";
   try {
-    return noStoreRedirect(
-      await beginSupabaseGoogleCalendarConnect(user, clientId),
+    return withReturn(
+      request,
+      noStoreRedirect(await beginSupabaseGoogleCalendarConnect(user, clientId)),
     );
   } catch (error) {
     const url = new URL("/dashboard", request.url);
-    url.searchParams.set("view", "calendar");
+    url.searchParams.set("view", startedFromOnboarding(request) ? "onboarding" : "calendar");
     if (clientId) url.searchParams.set("client", clientId);
     url.searchParams.set(
       "connection_error",

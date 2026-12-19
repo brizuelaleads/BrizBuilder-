@@ -65,6 +65,7 @@ test("client CRM navigation keeps the requested tabs in order", () => {
   const nav = app.slice(start, app.indexOf("\n];", start));
   const labels = [...nav.matchAll(/label: "([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(labels, [
+    "Onboarding",
     "Dashboard",
     "Leads",
     "Pipeline",
