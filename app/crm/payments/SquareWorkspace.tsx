@@ -164,6 +164,7 @@ export function SquareWorkspace({
   leads: CrmLead[];
   appointments: CrmAppointment[];
 }) {
+  const bookingsPanel = useRef<HTMLElement>(null);
   const [data, setData] = useState<SquareWorkspaceData | null>(null);
   const [error, setError] = useState("");
   const [forbidden, setForbidden] = useState(false);
@@ -548,6 +549,15 @@ export function SquareWorkspace({
         appointments={appointments}
         review={review}
       />
+      {data.configured && scope.kind === "client" && ((linked && data.bookings) || data.canConnect) ? (
+        <SquareBookings
+          panelRef={bookingsPanel}
+          data={data}
+          clientId={scope.clientId}
+          connectHref={connectHref}
+          onData={setData}
+        />
+      ) : null}
       <Activity
         key={jump.id}
         data={data}
@@ -559,6 +569,14 @@ export function SquareWorkspace({
         jump={jump}
         actions={invoiceActions}
         settings={() => setSettings(true)}
+        bookingSettings={() => {
+          if (!bookingsPanel.current) return setSettings(true);
+          // Wait for the activity detail dialog to release focus.
+          requestAnimationFrame(() => {
+            bookingsPanel.current?.focus({ preventScroll: true });
+            bookingsPanel.current?.scrollIntoView({ block: "start" });
+          });
+        }}
         newInvoice={canBill && !needsReconnect ? () => setCreating({ source: "blank" }) : undefined}
         bill={(job) =>
           setCreating({
@@ -649,15 +667,6 @@ export function SquareWorkspace({
                 }
               />
             </section>
-          ) : null}
-
-          {data.configured && scope.kind === "client" && ((linked && data.bookings) || data.canConnect) ? (
-            <SquareBookings
-              data={data}
-              clientId={scope.clientId}
-              connectHref={connectHref}
-              onData={setData}
-            />
           ) : null}
 
           {linked ? (

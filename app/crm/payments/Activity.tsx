@@ -37,6 +37,7 @@ type Props = {
   jump: { filter: string; id: number };
   actions: (invoice: Invoice) => ReactNode;
   settings: () => void;
+  bookingSettings: () => void;
   newInvoice?: () => void;
   bill: (job: Job) => void;
 };
@@ -137,7 +138,7 @@ const tabFor = (status: string) =>
           : "All activity";
 
 export function Activity(props: Props) {
-  const { data, client, recurring, jump, actions, bill, settings, newInvoice } = props;
+  const { data, client, recurring, jump, actions, bill, settings, bookingSettings, newInvoice } = props;
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
     if (jump.id) section.current?.scrollIntoView({ block: "start" });
@@ -291,7 +292,7 @@ export function Activity(props: Props) {
                   {sync.counts
                     ? " · " + sync.counts.pending + " waiting · " + sync.counts.failed + " failed"
                     : ""}
-                  <button onClick={settings}>Manage sync</button>
+                  <button onClick={bookingSettings}>Manage sync</button>
                 </div>
               )}
             </>
@@ -380,8 +381,8 @@ export function Activity(props: Props) {
                 <button onClick={() => change(tab)}>Clear filters</button>
               ) : (
                 tab !== "Won jobs" && (
-                  <button onClick={tab === "Online bookings" || !newInvoice ? settings : newInvoice}>
-                    {tab === "Online bookings" || !newInvoice ? "Square settings" : "New invoice"}
+                  <button onClick={tab === "Online bookings" ? bookingSettings : newInvoice ?? settings}>
+                    {tab === "Online bookings" ? "Booking settings" : newInvoice ? "New invoice" : "Square settings"}
                   </button>
                 )
               )}
@@ -434,7 +435,7 @@ export function Activity(props: Props) {
                 {missing(row) && (
                   <p>
                     {sync && !sync.pricesReadable
-                      ? "An owner can allow price access in Square settings."
+                      ? "An owner can allow price access in Square online bookings."
                       : "Check the service price in Square, then retry sync."}
                   </p>
                 )}
@@ -442,7 +443,7 @@ export function Activity(props: Props) {
                   className={s.control}
                   onClick={() => {
                     select("");
-                    settings();
+                    bookingSettings();
                   }}
                 >
                   Booking settings

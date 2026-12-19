@@ -1,5 +1,10 @@
 /* Setup steps and notes inside the bookings card; its frame and figures come
    from Payments.module.css. */
+.panel { scroll-margin-top: 88px; min-width: 0; }
+:global(#crm-app) .panel > header { flex-wrap: wrap; gap: 8px 16px; height: auto; padding: 16px 24px; }
+@media (max-width: 540px) {
+  :global(#crm-app) .panel > header { padding: 14px 20px; }
+}
 .setup { display: grid; gap: 14px; padding: 20px 24px; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
 .setup p { margin: 0; }
 .setup small, .notes small { font-size: 12px; line-height: 18px; color: var(--crm-muted); }

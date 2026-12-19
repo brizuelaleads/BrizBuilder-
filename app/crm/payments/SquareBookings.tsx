@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type Ref } from "react";
 import { CalendarCheck } from "lucide-react";
 import type { SquareWorkspace } from "../../../db/supabase-square";
 import type { BookingLocation, BookingPreview } from "../../../lib/square-bookings";
@@ -9,13 +9,14 @@ import card from "./Payments.module.css";
 import styles from "./SquareBookings.module.css";
 
 type Props = {
+  panelRef: Ref<HTMLElement>;
   data: SquareWorkspace;
   clientId: string;
   connectHref: string;
   onData: (workspace: SquareWorkspace) => void;
 };
 
-export function SquareBookings({ data, clientId, connectHref, onData }: Props) {
+export function SquareBookings({ panelRef, data, clientId, connectHref, onData }: Props) {
   const [locations, setLocations] = useState<BookingLocation[]>([]);
   const [locationId, setLocationId] = useState("");
   const [preview, setPreview] = useState<BookingPreview | null>(null);
@@ -63,7 +64,7 @@ export function SquareBookings({ data, clientId, connectHref, onData }: Props) {
   }
 
   return (
-    <section className="crm-panel" aria-label="Square online bookings" aria-busy={busy}>
+    <section ref={panelRef} tabIndex={-1} className={`crm-panel ${styles.panel}`} aria-label="Square online bookings" aria-busy={busy}>
       <header>
         <h3><CalendarCheck aria-hidden="true" />Square online bookings</h3>
         <div className={styles.badges}>

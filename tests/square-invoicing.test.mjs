@@ -373,7 +373,8 @@ test("Payments keeps invoice controls, scoped activity and settings separate fro
   const view = read("app/crm/payments/SquareWorkspace.tsx");
   const activity = read("app/crm/payments/Activity.tsx");
   const money = read("app/crm/payments/PaymentsMoney.tsx");
-  assert.match(view, /<PaymentsMoney[\s\S]*?<Activity[\s\S]*?<Drawer title="Square settings"[\s\S]*?<SquareBookings[\s\S]*?Disconnect Square/);
+  assert.match(view, /<PaymentsMoney[\s\S]*?<SquareBookings[\s\S]*?<Activity[\s\S]*?<Drawer title="Square settings"[\s\S]*?Disconnect Square/);
+  assert.equal(view.match(/<SquareBookings\b/g)?.length, 1);
   assert.ok(view.indexOf("<PaymentsMoney") < view.indexOf("{!data.configured ? ("));
   for (const action of ["sync", "send_invoice", "cancel_invoice", "delete_invoice", "recurring_status", "disconnect"])
     assert.ok(view.includes(`action: "${action}"`), `${action} is still reachable`);
