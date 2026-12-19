@@ -19,7 +19,7 @@ import type { CrmRole } from "./crm";
 import { getSupabaseAdminClient } from "../lib/supabase/server";
 import { canReadBookings, isBookingOnly, requestedSquareScopes } from "../lib/square-bookings";
 import {
-  bookingSettings, configureBookings, drainBookingQueue, scanBookingWindows,
+  bookingSettings, configureBookings, drainBookingQueue, readBookingContact, scanBookingWindows,
 } from "./square-booking-sync";
 import {
   SquareApiError,
@@ -1511,6 +1511,21 @@ export async function handleSquareWebhook(event: SquareWebhookEvent) {
         .eq("event_id", event.eventId),
     );
     throw error;
+  }
+}
+
+export async function getSquareBookingContact(
+  user: ChatGPTUser, scope: SquareScope, appointmentId: unknown,
+) {
+  const { context, clientId } = await authorize(user, scope, "view");
+  if (!clientId) throw new Error("Forbidden");
+  const connection = await connectionFor(context.organizationId, clientId);
+  if (!isLive(connection) || !canReadBookings(connection.scopes)) throw new Error("Forbidden");
+  if (connection.booking_paused) throw new Error("Square booking sync is paused.");
+  try {
+    return await readBookingContact(connection, appointmentId, liveAccessToken);
+  } catch {
+    throw new Error("Could not read contact details from Square. Check the connection and try again.");
   }
 }
 

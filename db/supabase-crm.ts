@@ -4031,14 +4031,16 @@ export async function getSupabaseCrmBootstrap(
     if (bookingAccounts.length) {
       // Keep these out of lead linkage, editable appointments and ad metrics.
       const imported = await assertOk(query<AnyRecord>("square_booking_records",
-        "id,client_id,contact_id,customer_name,status,starts_at,ends_at")
+        "id,client_id,contact_id,customer_name,status,starts_at,ends_at,booked_at")
         .in("connection_id", bookingAccounts.map(row => row.id))
-        .not("first_confirmed_at", "is", null).order("starts_at", { ascending: false })) as AnyRecord[] | null;
+        .not("first_confirmed_at", "is", null).order("booked_at", { ascending: false })) as AnyRecord[] | null;
       for (const row of imported ?? []) {
         const client = clientRows.find(c => c.id === row.client_id);
         if (!client) continue;
         squareAppointments.push({
           id: "square:" + row.id, source: "square", clientId: String(row.client_id),
+          bookedAt: String(row.booked_at),
+          canViewSquareContact: isLbOwner(context.role) || context.role === "CLIENT_OWNER" || context.role === "CLIENT_MANAGER",
           clientName: String(client.business_name ?? "Client"), leadId: null, contactId: String(row.contact_id ?? ""),
           contactName: String(row.customer_name || "Square customer"), assignedEmployee: null,
           serviceType: "Square online booking", startsAt: String(row.starts_at), endsAt: String(row.ends_at),

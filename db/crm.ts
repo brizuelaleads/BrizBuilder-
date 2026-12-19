@@ -248,6 +248,8 @@ export type CrmTask = {
 
 export type CrmAppointment = {
   source?: "square";
+  bookedAt?: string;
+  canViewSquareContact?: boolean;
   id: string;
   clientId: string;
   clientName: string;

@@ -12,6 +12,7 @@ import type {
 } from "../../db/crm";
 import { ChevronLeft, ChevronRight, Clock3, Globe, MapPin, Pencil, Settings2, Trash2, UserRound, X } from "lucide-react";
 import type { TenantBranding } from "../../db/branding";
+import { SquareBookingContact } from "./SquareBookingList";
 import { Badge, BusinessMark, dateTime, EmptyState, Field, getFormValue, localDateTimeInputValue, Modal, money, shortDate } from "./ui";
 
 type Mutate = (input: Record<string, unknown>, success: string) => Promise<unknown>;
@@ -687,6 +688,7 @@ export function CalendarView({
                         <strong>{appointment.contactName}</strong>
                         <p>{appointment.serviceType} · {appointment.clientName}</p>
                         <small>{appointment.source === "square" ? "Manage in Square" : appointment.address ?? "Address not provided"}</small>
+                        {appointment.source === "square" && <SquareBookingContact booking={appointment} />}
                       </div>
                       <div className="crm-calendar-list-actions">
                         {canEditAppointments && appointment.source !== "square" ? (
@@ -845,6 +847,7 @@ function CalendarEventPopover({
         <h3>{onOpenLead ? <button type="button" className="crm-cal-lead-link" onClick={onOpenLead} aria-label={`Open lead details for ${appointment.contactName}`}>{appointment.contactName}</button> : appointment.contactName}</h3>
         <p>{appointment.serviceType}</p>
         {appointment.source === "square" ? <small>Manage this appointment in Square.</small> : null}
+        {appointment.source === "square" && <SquareBookingContact key={appointment.id} booking={appointment} />}
       </div>
       <dl>
         <div><dt>When</dt><dd>{starts.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}, {timeRange(starts, ends)}</dd></div>

@@ -115,6 +115,34 @@ function selection(c: Row) {
   return { locationId: String(c.booking_location_id), since: String(c.booking_since) };
 }
 
+// Resolve the local row inside the authorized business. Neither the Square
+// customer ID nor the external booking ID may come from the browser.
+export async function readBookingContact(c: Row, appointmentId: unknown, access: Token) {
+  const match = typeof appointmentId === "string" &&
+    /^square:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(appointmentId);
+  if (!match || !c.client_id || !c.booking_since || c.booking_paused ||
+      !canReadBookings(c.scopes) || c.environment !== squareEnvironment()) return null;
+  const record = await checked(db().from("square_booking_records").select("booking_id,customer_id")
+    .eq("id", match[1]).eq("connection_id", c.id).eq("organization_id", c.organization_id)
+    .eq("client_id", c.client_id).not("first_confirmed_at", "is", null).eq("status", "CONFIRMED")
+    .maybeSingle());
+  const id = squareId(record?.booking_id);
+  const customerId = squareId(record?.customer_id);
+  if (!id || !customerId) return null;
+  const token = await access(c);
+  const current = normalizeBooking(await readSquareBooking(token, id), selection(c));
+  if (current?.status !== "CONFIRMED" || current.customerId !== customerId) return null;
+  const person = bookingCustomer(await readSquareCustomer(token, customerId), customerId);
+  if (!person) return null;
+  // A pause, disconnect or change of merchant during the remote reads must
+  // prevent disclosure even if the old token was still valid at Square.
+  const active = await checked(activeConnections().eq("id", c.id).eq("client_id", c.client_id)
+    .eq("organization_id", c.organization_id).eq("merchant_id", c.merchant_id)
+    .eq("connected_at", c.connected_at).eq("booking_since", c.booking_since)
+    .eq("booking_location_id", c.booking_location_id).maybeSingle());
+  return active ? { name: person.name, phone: person.phone, email: person.email } : null;
+}
+
 async function processBooking(job: Row, access: Token) {
   const c = await checked(activeConnections().eq("id", job.connection_id).maybeSingle()) as Row | null;
   if (!c || !canReadBookings(c.scopes)) return; // A pause can race a lease.

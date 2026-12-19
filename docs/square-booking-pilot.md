@@ -4,6 +4,16 @@ This first release adds read-only booking tracking under **Payments → Square**
 
 ## What the numbers mean
 
+### Where to find a booking
+
+Open **Leads → Square bookings** to see imported appointments by the date the customer made the booking. **Calendar → Agenda** lists them by appointment date. The same booking can appear in both places. It stays out of the regular lead count, opportunity pipeline, lead CSV and ad totals.
+
+For a confirmed appointment, owners and client managers with access to the business can choose **View contact**. BrizBuilder checks the current booking and customer in Square before showing the available phone and email. Closing the details removes them from the view. This lookup does not store a copy in the CRM, grant marketing consent, or contact the customer.
+
+**Refresh list** reloads the bookings already imported into BrizBuilder. It does not start a new Square scan. Use **Payments → Square** to check sync status.
+
+### Booking counts
+
 - **Confirmed** counts accepted appointments that are still marked accepted. A customer may book more than once. A confirmation does not establish attendance, payment or ad credit.
 - **Canceled** and **No-shows** count subsequent outcomes of appointments BrizBuilder previously saw as accepted. A canceled request first seen after cancellation stays out of the calendar. Only its ID, version, status, timestamps and workspace mapping are kept to block stale updates.
 - **Waiting** and **Failed** count updates in the processing queue. Several notifications can refer to the same appointment.

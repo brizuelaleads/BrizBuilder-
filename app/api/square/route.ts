@@ -5,6 +5,7 @@ import {
   createSquareInvoiceForScope,
   deleteSquareInvoiceForScope,
   disconnectSquare,
+  getSquareBookingContact,
   getSquareWorkspace,
   manageSquareBookings,
   parseSquareScope,
@@ -108,6 +109,10 @@ export async function POST(request: Request) {
     const scope = parseSquareScope(input.scope, input.clientId);
     let result: unknown;
     switch (input.action) {
+      case "booking_contact": {
+        const contact = await getSquareBookingContact(user, scope, input.appointmentId);
+        return Response.json({ contact }, { headers: PRIVATE_NO_STORE });
+      }
       case "booking_locations":
       case "booking_preview":
       case "booking_activate":

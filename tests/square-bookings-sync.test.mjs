@@ -20,7 +20,7 @@ registerHooks({
   },
 });
 const { checkSquareGrant, buildSquareAuthorizationUrl } = await import("../lib/square.ts");
-const { configureBookings, drainBookingQueue, scanBookingWindows } = await import("../db/square-booking-sync.ts");
+const { configureBookings, drainBookingQueue, readBookingContact, scanBookingWindows } = await import("../db/square-booking-sync.ts");
 
 const token = async () => "test-token";
 const location = { id: "shop", name: "Test studio" };
@@ -39,15 +39,27 @@ const booking = {
   version: 1, appointment_segments: [{ duration_minutes: 20 }], seller_note: "private",
 };
 
+const appointmentId = "square:22222222-0000-4000-8000-111111111111";
 function setup(t, { jobs = [], customerStatus = 200, record = booking, connection = active, cursor = null } = {}) {
   const writes = [];
   const calls = [];
+  const reads = [];
   globalThis.bookingTestClient = createClient("https://bookings.test", "test-key", {
     auth: { autoRefreshToken: false, persistSession: false },
     global: { fetch: async (url, init) => {
       const { pathname, searchParams } = new URL(url);
       const path = pathname.replace("/rest/v1/", "");
-      if (init.method === "GET" && path === "square_connections") return Response.json([connection]);
+      if (init.method === "GET") reads.push({path, searchParams});
+      if (init.method === "GET" && path === "square_connections") return Response.json(connection ? [connection] : []);
+      if (init.method === "GET" && path === "square_booking_records") {
+        const allowed = searchParams.get("id") === "eq." + appointmentId.slice(7)
+          && searchParams.get("connection_id") === "eq." + active.id
+          && searchParams.get("organization_id") === "eq." + active.organization_id
+          && searchParams.get("client_id") === "eq." + active.client_id
+          && searchParams.get("status") === "eq.CONFIRMED"
+          && searchParams.get("first_confirmed_at") === "not.is.null";
+        return Response.json(allowed ? [{ booking_id: "appt", customer_id: "buyer" }] : []);
+      }
       if (path === "rpc/claim_square_bookings") return Response.json(jobs);
       if (init.method === "PATCH" || init.method === "POST") {
         writes.push({ path, searchParams, body: JSON.parse(init.body) });
@@ -72,13 +84,47 @@ function setup(t, { jobs = [], customerStatus = 200, record = booking, connectio
       case "/v2/bookings": return Response.json({ bookings: [record, { ...record, source: "FIRST_PARTY_MERCHANT" }], cursor });
       case "/v2/bookings/appt": return Response.json({ booking: record });
       case "/v2/customers/buyer": return Response.json({ customer: {
-        id: "buyer", given_name: "Pat", email_address: "pat@example.org", note: "private",
+        id: "buyer", given_name: "Pat", email_address: "pat@example.org", phone_number: "+15555550101", note: "private",
       } }, { status: customerStatus });
       default: throw new Error("Unexpected Square call");
     }
   });
-  return { writes, calls };
+  return { writes, calls, reads };
 }
+
+test("on-demand details use only the authorized appointment and disclose no extra customer data", async t => {
+  const { calls, writes, reads } = setup(t);
+  assert.deepEqual(await readBookingContact(active, appointmentId, token), {
+    name: "Pat", phone: "+15555550101", email: "pat@example.org",
+  });
+  assert.deepEqual(calls.map(u => u.pathname), ["/v2/bookings/appt", "/v2/customers/buyer"]);
+  assert.equal(reads[1].searchParams.get("booking_paused"), "eq.false");
+  assert.equal(reads[1].searchParams.get("connected_at"), "eq." + active.connected_at);
+  assert.deepEqual(writes, []);
+});
+
+test("contact lookup rejects spoofed IDs, other tenants, missing grants and paused sync before Square", async t => {
+  const { calls } = setup(t);
+  for (const id of ["buyer", "appt", "square:buyer", appointmentId.replace("22222222","33333333")]) {
+    assert.equal(await readBookingContact(active, id, token), null);
+  }
+  for (const patch of [{ client_id: "other" }, { organization_id: "other" }, { id: "other" },
+    { booking_paused: true }, { environment: "production" }, { scopes: [] }]) {
+    assert.equal(await readBookingContact({ ...active, ...patch }, appointmentId, token), null);
+  }
+  assert.deepEqual(calls, []);
+});
+
+test("a changed Square customer cannot expose the previous customer's information", async t => {
+  const { calls } = setup(t, { record: { ...booking, customer_id: "someone_else" } });
+  assert.equal(await readBookingContact(active, appointmentId, token), null);
+  assert.deepEqual(calls.map(u => u.pathname), ["/v2/bookings/appt"]);
+});
+
+test("revoking access during lookup suppresses the response", async t => {
+  setup(t, { connection: null });
+  assert.equal(await readBookingContact(active, appointmentId, token), null);
+});
 
 test("Square connection, location preview and activation are read-only and require approval", async t => {
   const { writes, calls } = setup(t);

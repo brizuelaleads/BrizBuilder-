@@ -41,6 +41,7 @@ import { Badge, dateTime, EmptyState, money, shortDate } from "./ui";
 import { LeadEditForm } from "./LeadEditForm";
 import { latestLinkedAppointment } from "../../lib/lead-corrections";
 import { CallTranscriptCard } from "./CallTranscriptCard";
+import { SquareBookingList } from "./SquareBookingList";
 
 type Mutate = (
   input: Record<string, unknown>,
@@ -105,12 +106,16 @@ function LeadsViewSwitcher({
 
 export function LeadsView({
   leads,
+  squareBookings,
+  onRefresh,
   onOpenLead,
   onAddLead,
   onShowPipeline,
   mutate,
 }: {
   leads: CrmLead[];
+  squareBookings: CrmAppointment[];
+  onRefresh: () => Promise<void>;
   onOpenLead: (lead: CrmLead) => void;
   onAddLead: () => void;
   onShowPipeline: () => void;
@@ -224,6 +229,10 @@ export function LeadsView({
         onShowList={() => undefined}
         onShowPipeline={onShowPipeline}
       />
+
+      {squareBookings.length > 0 && (
+        <SquareBookingList bookings={squareBookings} onRefresh={onRefresh} />
+      )}
 
       <section className="crm-lead-summary-strip" aria-label="Lead summary">
         <article>
@@ -346,8 +355,10 @@ export function LeadsView({
         </section>
       ) : (
         <EmptyState
-          title="No leads match these filters"
-          description="Clear a filter or add a new lead to get started."
+          title={squareBookings.length && !leads.length ? "No other leads in this date range" : "No leads match these filters"}
+          description={squareBookings.length && !leads.length
+            ? "Open a Square booking above to see available contact details."
+            : "Clear a filter or add a new lead to get started."}
           action={
             <button className="crm-button-primary" onClick={onAddLead}>
               Add lead
