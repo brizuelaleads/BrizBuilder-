@@ -383,8 +383,6 @@ export function CrmApp({
   );
   const [initialWorkspaceResolved, setInitialWorkspaceResolved] = useState(false);
   const [range, setRange] = useState("30");
-  // A tab that owns its main action (Payments) places it in the top bar.
-  const [topbarActions, setTopbarActions] = useState<HTMLElement | null>(null);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   // A business opened from its Agency card lands on its profile in Settings.
   const [settingsBusinessId, setSettingsBusinessId] = useState<string | null>(null);
@@ -965,7 +963,9 @@ export function CrmApp({
                 : view === "team"
                   ? `${data.team.length} ${data.team.length === 1 ? "team member" : "team members"}`
                   : null;
-  const showRangeFilter = ["dashboard", "leads", "calls", "ads"].includes(view);
+  const showRangeFilter = ["dashboard", "leads", "calls", "ads", "payments"].includes(
+    view,
+  );
   // Glass brings its own accent unless the tenant chose a brand colour.
   const shellBranding =
     theme === "glass" && branding.primaryColor === DEFAULT_BRANDING.primaryColor
@@ -1205,7 +1205,7 @@ export function CrmApp({
               <span>{topbarDetail ?? workspaceName}</span>
             </div>
           </div>
-          <div className="crm-topbar-filters crm-topbar-actions" ref={setTopbarActions}>
+          <div className="crm-topbar-filters crm-topbar-actions">
             {showRangeFilter ? (
               <select
                 value={range}
@@ -1313,7 +1313,7 @@ export function CrmApp({
                 <span>Invite</span>
               </button>
             ) : null}
-            {["phone-system", "automations", "ai"].includes(view) &&
+            {["phone-system", "automations", "payments", "ai"].includes(view) &&
             visibleNav.some((item) => item.id === "connections") ? (
               <button
                 type="button"
@@ -1641,8 +1641,7 @@ export function CrmApp({
             organizationName={data.organization.name}
             leads={data.leads}
             appointments={allBookings}
-            actionsHost={topbarActions}
-            onConnections={visibleNav.some((item) => item.id === "connections") ? () => navigate("connections") : undefined}
+            range={range}
             mutate={mutate}
           />
         ))}

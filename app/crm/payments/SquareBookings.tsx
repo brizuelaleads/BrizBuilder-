@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { useState, type CSSProperties } from "react";
+import { CalendarCheck } from "lucide-react";
 import type { SquareWorkspace } from "../../../db/supabase-square";
 import type { BookingLocation, BookingPreview } from "../../../lib/square-bookings";
-import { dateTime } from "../ui";
-import { ActionMenu } from "./ActionMenu";
+import { Badge, dateTime } from "../ui";
 import card from "./Payments.module.css";
 import styles from "./SquareBookings.module.css";
 
@@ -64,36 +63,16 @@ export function SquareBookings({ data, clientId, connectHref, onData }: Props) {
   }
 
   return (
-    <section className={card.block} aria-label="Square online bookings" aria-busy={busy}>
+    <section className="crm-panel" aria-label="Square online bookings" aria-busy={busy}>
       <header>
-        <h2>Online bookings</h2>
-        {settings?.since ? (
-          <p>
-            {settings.paused ? "Paused" : "On"} for <strong>{settings.locationName}</strong> since {dateTime(settings.since)}.{" "}
-            {settings.metaSharing ? "Sent to Meta." : "Meta sharing is off."}
-          </p>
-        ) : <p>Appointments customers book through Square.</p>}
-        {settings?.since ? (
-          <ActionMenu
-            label="Booking sync options"
-            className={`crm-plain ${card.dots}`}
-            disabled={busy}
-            items={[
-              { label: "Refresh counts", onSelect: () => void run("refresh") },
-              ...(data.canConnect
-                ? [
-                    ...(settings.paused ? [] : [{ label: "Retry sync", onSelect: () => void run("booking_retry") }]),
-                    {
-                      label: settings.paused ? "Resume sync" : "Pause sync",
-                      onSelect: () => void run(settings.paused ? "booking_resume" : "booking_pause"),
-                    },
-                  ]
-                : []),
-            ]}
-          >
-            <MoreHorizontal aria-hidden="true" />
-          </ActionMenu>
-        ) : null}
+        <h3><CalendarCheck aria-hidden="true" />Square online bookings</h3>
+        <div className={styles.badges}>
+          {settings?.since && <Badge tone={settings.paused ? "orange" : "green"}>
+            {settings.paused ? "Paused" : "Active"}
+          </Badge>}
+          {data.environment !== "production" && <Badge tone="orange">Sandbox</Badge>}
+          <Badge tone={settings?.metaSharing ? "green" : undefined}>{settings?.metaSharing ? "Sent to Meta" : "Meta sharing off"}</Badge>
+        </div>
       </header>
       {!settings?.since ? (
         <div className={styles.setup}>
@@ -129,7 +108,7 @@ export function SquareBookings({ data, clientId, connectHref, onData }: Props) {
               </div>
               {preview && preview.location.id === locationId && (
                 <div className={styles.preview}>
-                  <strong>{preview.location.name}, next 30 days</strong>
+                  <strong>{preview.location.name} · Next 30 days</strong>
                   <p>{preview.exampleCount}{preview.more ? "+" : ""} confirmed online {preview.exampleCount === 1 && !preview.more ? "booking" : "bookings"} found. Preview only. Existing bookings stay out of the sync.</p>
                   <p>Includes every staff member and service at this location, including direct Square links. BrizBuilder uses email and phone to match contacts. It saves the appointment and customer name and links or creates a CRM lead. Leads and contacts remain if you disconnect.</p>
                   <label>
@@ -145,6 +124,7 @@ export function SquareBookings({ data, clientId, connectHref, onData }: Props) {
         </div>
       ) : (
         <>
+          <p className={card.lead}><strong>{settings.locationName}</strong>, all staff and services since {dateTime(settings.since)}</p>
           {!settings.pricesReadable && data.canConnect && (
             <div className={styles.callout}>
               <div>
@@ -155,31 +135,42 @@ export function SquareBookings({ data, clientId, connectHref, onData }: Props) {
             </div>
           )}
           {counts ? (
-            <dl className={card.counts}>
+            <dl className={`${card.cells} ${card.big}`} style={{ "--cells": 5 } as CSSProperties}>
               <div><dt>Confirmed</dt><dd>{counts.confirmed}</dd></div>
               <div><dt>Canceled</dt><dd>{counts.cancelled}</dd></div>
               <div><dt>No-shows</dt><dd>{counts.missed}</dd></div>
               <div><dt>Waiting</dt><dd>{counts.pending}</dd></div>
-              <div><dt>Failed</dt><dd data-alert={counts.failed ? "" : undefined}>{counts.failed}</dd></div>
+              <div><dt>Failed</dt><dd>{counts.failed}</dd></div>
             </dl>
-          ) : <p className={card.fine}>Booking counts are unavailable. Refresh to try again.</p>}
+          ) : <p className={card.quiet}>Booking counts are unavailable. Refresh to try again.</p>}
           {(settings.paused || settings.issue || Boolean(counts?.failed)) && (
             <div className={styles.notes}>
               {settings.paused && <p>Existing appointments stay visible. Resuming checks for changes during the pause.</p>}
-              {settings.issue && (
-                <p role="alert">
-                  {settings.issue}{" "}
-                  {data.canConnect && <a href={bookingHref}>Reconnect Square</a>}
-                </p>
-              )}
+              {settings.issue && <p role="alert">{settings.issue}</p>}
               {Boolean(counts?.failed) && <p role="alert">Some updates failed. Check access and retry.</p>}
             </div>
           )}
-          <p className={card.fine}>
-            {settings.lastChecked ? "Last checked " + dateTime(settings.lastChecked) + "." : "Waiting for the first check."}{" "}
-            {settings.paused ? null : "BrizBuilder checks Square about every minute, for appointments up to 6 months away. "}
-            Counts include direct bookings. Square does not tell us which ad led to a booking; Meta can, once bookings are sent to it from Connections.
-          </p>
+          <div className={card.foot}>
+            <p>
+              {settings.lastChecked ? "Last checked " + dateTime(settings.lastChecked) + "." : "Waiting for the first check."}{" "}
+              {settings.paused ? null : "BrizBuilder checks Square about every minute, for appointments up to 6 months away. "}
+              Counts include direct bookings. Square does not tell us which ad led to a booking; Meta can, once bookings are sent to it from Connections.
+            </p>
+            <div className={card.actions}>
+              <button type="button" className="crm-button-secondary" disabled={busy} onClick={() => void run("refresh")}>Refresh counts</button>
+              {data.canConnect && (
+                <>
+                  <button type="button" className="crm-button-secondary" disabled={busy}
+                    onClick={() => void run(settings.paused ? "booking_resume" : "booking_pause")}>
+                    {settings.paused ? "Resume sync" : "Pause sync"}
+                  </button>
+                  {!settings.paused && <button type="button" className="crm-button-secondary" disabled={busy}
+                    onClick={() => void run("booking_retry")}>Retry sync</button>}
+                  {settings.issue && <a className="crm-button-secondary" href={bookingHref}>Reconnect Square</a>}
+                </>
+              )}
+            </div>
+          </div>
         </>
       )}
       {((settings && data.environment !== "production") || error || busy || notice) && (

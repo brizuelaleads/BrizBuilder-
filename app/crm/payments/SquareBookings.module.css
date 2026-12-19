@@ -4,6 +4,7 @@
 .setup p { margin: 0; }
 .setup small, .notes small { font-size: 12px; line-height: 18px; color: var(--crm-muted); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+:global(#crm-app) .badges { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; }
 .setup label { display: flex; gap: 10px; align-items: center; cursor: pointer; }
 .setup select { max-width: 100%; padding: 8px; background: var(--crm-surface); border: 1px solid var(--crm-border); border-radius: 8px; }
 .setup :is(a, button) { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; min-height: 38px; }
