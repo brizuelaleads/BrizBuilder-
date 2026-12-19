@@ -17,10 +17,10 @@ export { dateKey };
 // restated number corrects itself instead of accumulating.
 
 // Meta keeps adjusting the last few days after the fact -- attribution settles,
-// invalid clicks are refunded. Re-fetching three days every run means the
-// numbers converge on their own; a one-day window would freeze whatever was
-// true at the moment of the first read.
-const RESTATEMENT_WINDOW_DAYS = 3;
+// invalid clicks are refunded. A booking is credited to the day of the ad
+// click, up to seven days before it happened, so nine days are re-fetched
+// every run; a shorter window would freeze days that can still gain bookings.
+const RESTATEMENT_WINDOW_DAYS = 9;
 // A claim older than this is treated as abandoned. Longer than any healthy run
 // and shorter than the gap between ticks, so a Worker killed mid-sync frees the
 // client on the next pass rather than stranding it.
@@ -125,6 +125,9 @@ export async function storeInsights(
       spend_cents: insight.spendCents,
       impressions: insight.impressions,
       clicks: insight.clicks,
+      landing_page_views: insight.landingPageViews,
+      schedules: insight.schedules,
+      schedule_value_cents: insight.scheduleValueCents,
       synced_at: syncedAt,
     }));
     const result = await supabase

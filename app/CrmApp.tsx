@@ -1557,6 +1557,12 @@ export function CrmApp({
             range={range}
             onOpenLead={(lead) => setSelectedLeadId(lead.id)}
             onOpenConnections={() => navigate("connections")}
+            websiteDays={data.websiteDays.filter((day) => effectiveSelectedClientId === "all" || day.clientId === effectiveSelectedClientId)}
+            adSpendEntries={data.adSpendEntries.filter((entry) => effectiveSelectedClientId === "all" || entry.clientId === effectiveSelectedClientId)}
+            metaBookingSharing={data.metaBookingSharing}
+            canManage={data.viewer.permissions.includes("websites.manage")}
+            mutate={mutate}
+            onOpenWebsites={() => navigate("websites")}
           />
         )}
         {view === "websites" && (
@@ -1638,6 +1644,7 @@ export function CrmApp({
             clients={data.clients}
             connections={data.providerConnections}
             metaAdsBackfills={data.metaAdsBackfills}
+            metaBookingSharing={data.metaBookingSharing}
             aiAuthorizations={data.aiAuthorizations}
             selectedClientId={effectiveSelectedClientId ?? ""}
             mutate={mutate}

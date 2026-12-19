@@ -15,13 +15,16 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type {
+  CrmAdSpendEntry,
   CrmAppointment,
   CrmClient,
   CrmLead,
   CrmMetaAdInsight,
   CrmMetaAdsBackfill,
   CrmProviderConnection,
+  CrmWebsiteDay,
 } from "../../db/crm";
+import { BookingResults } from "./BookingResults";
 import {
   buildAdsReport,
   type AdsReportAd,
@@ -580,6 +583,12 @@ export function AdsView({
   generatedAt,
   onOpenLead,
   onOpenConnections,
+  websiteDays = [],
+  adSpendEntries = [],
+  metaBookingSharing = [],
+  canManage = false,
+  mutate,
+  onOpenWebsites,
 }: {
   leads: CrmLead[];
   appointments: CrmAppointment[];
@@ -592,6 +601,12 @@ export function AdsView({
   generatedAt: string;
   onOpenLead: (lead: CrmLead) => void;
   onOpenConnections: () => void;
+  websiteDays?: CrmWebsiteDay[];
+  adSpendEntries?: CrmAdSpendEntry[];
+  metaBookingSharing?: Array<{ clientId: string; enabled: boolean }>;
+  canManage?: boolean;
+  mutate?: (payload: Record<string, unknown>, success: string) => Promise<unknown>;
+  onOpenWebsites?: () => void;
 }) {
   const [openCampaignId, setOpenCampaignId] = useState<string | null>(null);
   const [backfillDismissed, setBackfillDismissed] = useState(false);
@@ -741,10 +756,37 @@ export function AdsView({
     </section>
   );
 
+  // Businesses that take appointments get the booking results, whether or
+  // not a Meta ad account is connected.
+  const takesBookings = appointments.length > 0 || websiteDays.length > 0;
+  const bookingResults = takesBookings && mutate ? (
+    <BookingResults
+      insights={metaAdInsights}
+      appointments={appointments}
+      websiteDays={websiteDays}
+      spendEntries={adSpendEntries}
+      // Spend and visits are loaded for ninety days, so "All time" is held to
+      // the same ninety: every figure in the panel covers the same dates.
+      rangeStart={rangeStart ?? new Date(openedAt - 90 * DAY_MS).toISOString().slice(0, 10)}
+      rangeLabel={rangeStart ? rangeLabel : "Last 90 days"}
+      metaAdsConnected={connected}
+      metaSharing={metaBookingSharing.some(
+        (row) => row.enabled && (selectedClientId === "all" || row.clientId === selectedClientId),
+      )}
+      hasSquareBookings={appointments.some((appointment) => appointment.source === "square")}
+      selectedClientId={selectedClientId}
+      canManage={canManage}
+      mutate={mutate}
+      onOpenConnections={onOpenConnections}
+      onOpenWebsites={onOpenWebsites ?? onOpenConnections}
+    />
+  ) : null;
+
   if (report.setupState === "not_connected") {
     return (
-      <div className="crm-view">
+      <div className="crm-view crm-dashboard-view crm-ads-view">
         {heading}
+        {bookingResults}
         <EmptyState
           title="Meta Ads is not connected"
           description="Connect an ad account and spend starts arriving within fifteen minutes. Until then there is nothing to report."
@@ -760,8 +802,9 @@ export function AdsView({
 
   if (report.setupState === "no_data") {
     return (
-      <div className="crm-view">
+      <div className="crm-view crm-dashboard-view crm-ads-view">
         {heading}
+        {bookingResults}
         <EmptyState
           title="Connected, no spend yet"
           description={
@@ -842,6 +885,8 @@ export function AdsView({
           </button>
         </div>
       ) : null}
+
+      {bookingResults}
 
       {/* 1. The report card: did the ads pay, in one number and one sentence. */}
       <section className="crm-panel crm-ads-score" aria-label="Return on ad spend">

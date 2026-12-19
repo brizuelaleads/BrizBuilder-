@@ -10,6 +10,7 @@ import type {
 } from "../../db/crm";
 import { buildDniSnippet, isCallRailScriptUrl } from "../../lib/callrail-dni";
 import { Badge, EmptyState, Field, getFormValue, Modal, shortDate } from "./ui";
+import { VisitCounterSetup } from "./VisitCounterSetup";
 
 type Mutate = (input: Record<string, unknown>, success: string) => Promise<unknown>;
 
@@ -185,6 +186,12 @@ export function WebsitesView({ websites, clients, leads, connections, mutate, ca
           <div><h4>{selected.lastLeadAt ? "Form connection" : "Connect your website form"}</h4><span>{selected.lastLeadAt ? "Setup instructions are available whenever your website needs an update." : "Send the setup message to your website manager, then submit a test form."}</span></div>
           <div className="crm-owner-handoff"><div><strong>Website setup message</strong><p>Includes your connection URL, required fields, and testing instructions.</p></div><button onClick={() => void copyText(handoffMessage(selected), () => markCopied("message"))}>{copied === "message" ? "Message copied!" : "Copy setup message"}</button></div>
           <details className="crm-website-help"><summary>Who should I send this to?</summary><p>Send the message to the person or company who manages your website, hosting, or online marketing. Ask them to submit a test form after connecting it.</p></details>
+          <VisitCounterSetup
+            websiteId={selected.id}
+            hasDomain={Boolean(selected.domain)}
+            copied={copied}
+            onCopy={(text, label) => void copyText(text, () => markCopied(label))}
+          />
           <CallRailDniSetup
             connection={connections.find((item) => item.clientId === selected.clientId && item.provider === "callrail") ?? null}
             canManage={canManage}

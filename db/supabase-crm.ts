@@ -3288,6 +3288,69 @@ function mapMetaAdInsight(row: AnyRecord): CrmMetaAdInsight {
     spendCents: Number(row.spend_cents ?? 0),
     impressions: Number(row.impressions ?? 0),
     clicks: Number(row.clicks ?? 0),
+    landingPageViews: Number(row.landing_page_views ?? 0),
+    schedules: Number(row.schedules ?? 0),
+    scheduleValueCents: Number(row.schedule_value_cents ?? 0),
+  };
+}
+
+const AD_SPEND_PLATFORMS = new Set(["google", "tiktok", "microsoft", "nextdoor", "yelp", "other"]);
+
+/**
+ * The Ads tab's booking figures that live outside the main bootstrap tables.
+ * Each read fails on its own: an environment that has not run the booking
+ * funnel migration still loads, with these sections empty.
+ */
+async function loadBookingFunnelData(
+  context: TenantContext,
+): Promise<Pick<CrmBootstrap, "websiteDays" | "adSpendEntries" | "metaBookingSharing">> {
+  // Same tenant scoping as the bootstrap's own query helper.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const scoped = <T>(table: string, select = "*") =>
+    applyClientScope(
+      context,
+      supabase().from(table).select(select).eq("organization_id", context.organizationId),
+    );
+  const since = metaInsightsWindowStart();
+  const [days, spend, sharing] = await Promise.all([
+    assertOk(
+      scoped<AnyRecord>("website_event_days", "client_id,day,ad_platform,visitors,booking_attempts")
+        .gte("day", since)
+        .order("day", { ascending: false })
+        .limit(5000),
+    ).catch(() => [] as AnyRecord[]),
+    assertOk(
+      scoped<AnyRecord>("ad_spend_entries", "id,client_id,platform,spent_on,amount_cents,note")
+        .gte("spent_on", since)
+        .order("spent_on", { ascending: false })
+        .limit(2000),
+    ).catch(() => [] as AnyRecord[]),
+    assertOk(
+      scoped<AnyRecord>("meta_conversion_credentials", "client_id,share_square_bookings"),
+    ).catch(() => [] as AnyRecord[]),
+  ]);
+  return {
+    websiteDays: ((days ?? []) as AnyRecord[]).map((row) => ({
+      clientId: String(row.client_id),
+      date: String(row.day),
+      adPlatform: String(row.ad_platform ?? "none"),
+      visitors: Number(row.visitors ?? 0),
+      bookingAttempts: Number(row.booking_attempts ?? 0),
+    })),
+    adSpendEntries: ((spend ?? []) as AnyRecord[])
+      .filter((row) => AD_SPEND_PLATFORMS.has(String(row.platform)))
+      .map((row) => ({
+        id: String(row.id),
+        clientId: String(row.client_id),
+        platform: String(row.platform),
+        spentOn: String(row.spent_on),
+        amountCents: Number(row.amount_cents ?? 0),
+        note: nullable(row.note),
+      })),
+    metaBookingSharing: ((sharing ?? []) as AnyRecord[]).map((row) => ({
+      clientId: String(row.client_id),
+      enabled: row.share_square_bookings === true,
+    })),
   };
 }
 
@@ -3734,7 +3797,7 @@ export async function getSupabaseCrmBootstrap(
       query<AnyRecord>(
         "meta_ad_insights",
         "client_id,date_start,campaign_id,campaign_name,adset_id,ad_id,ad_name," +
-          "spend_cents,impressions,clicks",
+          "spend_cents,impressions,clicks,landing_page_views,schedules,schedule_value_cents",
       )
         .gte("date_start", metaInsightsWindowStart())
         .order("date_start", { ascending: false })
@@ -4031,7 +4094,7 @@ export async function getSupabaseCrmBootstrap(
     if (bookingAccounts.length) {
       // Explicit links only. Square remains the appointment editor.
       const imported = await assertOk(query<AnyRecord>("square_booking_records",
-        "id,client_id,lead_id,contact_id,customer_name,status,starts_at,ends_at,booked_at")
+        "id,client_id,lead_id,contact_id,customer_name,status,starts_at,ends_at,booked_at,value_cents,meta_status")
         .in("connection_id", bookingAccounts.map(row => row.id))
         .not("first_confirmed_at", "is", null).order("booked_at", { ascending: false })) as AnyRecord[] | null;
       for (const row of imported ?? []) {
@@ -4040,6 +4103,8 @@ export async function getSupabaseCrmBootstrap(
         squareAppointments.push({
           id: "square:" + row.id, source: "square", clientId: String(row.client_id),
           bookedAt: String(row.booked_at),
+          valueCents: row.value_cents == null ? null : Number(row.value_cents),
+          metaStatus: row.meta_status ?? null,
           canViewSquareContact: isLbOwner(context.role) || context.role === "CLIENT_OWNER" || context.role === "CLIENT_MANAGER",
           clientName: String(client.business_name ?? "Client"), leadId: nullable(row.lead_id), contactId: String(row.contact_id ?? ""),
           contactName: String(row.customer_name || "Square customer"), assignedEmployee: null,
@@ -4051,6 +4116,8 @@ export async function getSupabaseCrmBootstrap(
   } catch {
     console.error("Square status or appointments could not be loaded.");
   }
+
+  const bookingFunnel = await loadBookingFunnelData(context);
 
   // Include read-only times in lead details without adding a second calendar
   // entry, changing editable appointment rows or triggering reminders.
@@ -4124,6 +4191,7 @@ export async function getSupabaseCrmBootstrap(
     metaAdInsights: ((metaAdInsights ?? []) as AnyRecord[]).map(
       mapMetaAdInsight,
     ),
+    ...bookingFunnel,
     metaAdsBackfills: (() => {
       // One row per client: the newest, because the query is already ordered
       // and older runs are history nothing in the interface asks for.
@@ -5403,6 +5471,99 @@ export async function executeSupabaseCrmAction(
       clientId,
     );
     return { live: true, wentLiveAt: now };
+  }
+
+  if (action === "set_meta_booking_sharing") {
+    requirePermission(context, "websites.manage");
+    // Sending customers' hashed contact details to Meta is a data-use
+    // decision for the business, so only an owner may switch it.
+    if (!isLbOwner(context.role) && context.role !== "CLIENT_OWNER")
+      throw new Error("Only an owner can change what is shared with Meta.");
+    const clientId = requireText(input.clientId, "Client", 100);
+    await requireClient(context, clientId);
+    if (typeof input.enabled !== "boolean") throw new Error("Choose on or off.");
+    const updated = await assertOk(
+      supabase()
+        .from("meta_conversion_credentials")
+        .update({
+          share_square_bookings: input.enabled,
+          share_square_bookings_since: input.enabled ? new Date().toISOString() : null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("organization_id", context.organizationId)
+        .eq("client_id", clientId)
+        .select("client_id"),
+    );
+    if (!(updated as AnyRecord[] | null)?.length)
+      throw new Error("Connect Meta conversions for this business first.");
+    await audit(
+      context,
+      input.enabled ? "meta.booking_sharing_enabled" : "meta.booking_sharing_disabled",
+      "provider_connection",
+      null,
+      { provider: "meta" },
+      clientId,
+    );
+    return { enabled: input.enabled };
+  }
+
+  if (action === "add_ad_spend") {
+    requirePermission(context, "websites.manage");
+    const clientId = requireText(input.clientId, "Client", 100);
+    await requireClient(context, clientId);
+    const platform = requireText(input.platform, "Platform", 20);
+    if (!AD_SPEND_PLATFORMS.has(platform)) throw new Error("Choose a platform from the list.");
+    const spentOn = requireText(input.spentOn, "Date", 10);
+    if (!/^\d{4}-\d\d-\d\d$/.test(spentOn) || Number.isNaN(Date.parse(`${spentOn}T00:00:00Z`)))
+      throw new Error("Enter the date the money was spent.");
+    if (Date.parse(`${spentOn}T00:00:00Z`) > Date.now() + 86_400_000)
+      throw new Error("Spend cannot be in the future.");
+    const amountCents = Number(input.amountCents);
+    if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > 100_000_000)
+      throw new Error("Enter an amount between $0.01 and $1,000,000.");
+    const note = optionalText(input.note, 120);
+    const row = await assertOk(
+      supabase()
+        .from("ad_spend_entries")
+        .insert({
+          organization_id: context.organizationId,
+          client_id: clientId,
+          platform,
+          spent_on: spentOn,
+          amount_cents: amountCents,
+          note,
+          created_by: context.email,
+        })
+        .select("id")
+        .single(),
+    );
+    await audit(context, "ads.spend_added", "ad_spend_entry", String((row as AnyRecord).id), { platform, amountCents, spentOn }, clientId);
+    return { id: String((row as AnyRecord).id) };
+  }
+
+  if (action === "delete_ad_spend") {
+    requirePermission(context, "websites.manage");
+    const id = requireText(input.id, "Spend entry", 100);
+    const existing = await assertOk(
+      supabase()
+        .from("ad_spend_entries")
+        .select("id,client_id")
+        .eq("id", id)
+        .eq("organization_id", context.organizationId)
+        .maybeSingle(),
+    ) as AnyRecord | null;
+    if (!existing) throw new Error("That spend entry no longer exists.");
+    await requireClient(context, String(existing.client_id));
+    await assertOk(
+      supabase()
+        .from("ad_spend_entries")
+        .delete()
+        .eq("id", id)
+        .eq("organization_id", context.organizationId)
+        .eq("client_id", String(existing.client_id)),
+    );
+    await audit(context, "ads.spend_deleted", "ad_spend_entry", id, {}, String(existing.client_id));
+    return { deleted: true };
   }
 
   if (action === "disconnect_meta_conversions") {

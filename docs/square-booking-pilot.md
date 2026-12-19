@@ -45,6 +45,10 @@ The pilot uses Square's [customer booking source](https://developer.squareup.com
 - **Pause sync** stops new reads and leaves calendar copies in place. **Resume sync** restarts the rolling check from the original activation cutoff. A long pause can leave gaps outside that window.
 - **Disconnect Square** removes the calendar copies, pending work and the stored connection for that business, including invoicing access if shared. It stops live contact lookups. CRM leads and contacts, original Square appointments and invoices remain. Use pause when billing access must stay connected.
 
+## Verified bookings from Meta (optional)
+
+The Ads tab has a **Bookings from ads** panel. An owner can switch on **Send bookings to Meta** in Connections. It is off by default. From then on each new confirmed online booking is sent once as a `Schedule` event with the customer's email and phone hashed, plus the booked service price. Reading prices needs `ITEMS_READ`, granted by reconnecting Square through **Allow price access**. The event uses `system_generated` because Square supplies no browser details. Confirm in Meta Events Manager that these events are received and credited before relying on the verified figures.
+
 ## Before adding ad reporting
 
 Follow the [booking automation proposal](./booking-automation.md) for the separate Meta phase. A [Square booking](https://developer.squareup.com/reference/square/objects/Booking) alone does not supply the original browser and page details for a [Meta website event](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/). Verify permitted data use, a truthful event source, customer permissions and test-event delivery before enabling any future sharing. Keep confirmed bookings, accepted events and aggregate ad credit separate.

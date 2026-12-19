@@ -340,6 +340,14 @@ export async function readSquareCustomer(token: string, id: string) {
   return (await squareApi(token, "GET", "/customers/" + encodeURIComponent(id))).customer;
 }
 
+/** Catalog objects by id, without related objects. Needs ITEMS_READ. */
+export async function readCatalogObjects(token: string, ids: string[]) {
+  const result = await squareApi(token, "POST", "/catalog/batch-retrieve", {
+    object_ids: [...new Set(ids)], include_related_objects: false,
+  });
+  return Array.isArray(result.objects) ? result.objects : [];
+}
+
 /** Finds the seller's customer with this email, or adds one. Returns its id. */
 export async function findOrCreateSquareCustomer(
   accessToken: string,

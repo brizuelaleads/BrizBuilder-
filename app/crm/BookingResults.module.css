@@ -1,0 +1,50 @@
+/* Bookings from ads: eight figures in two rows of four, read left to right
+   as the path from money spent to money back. Same hairline grid as the
+   Ads tab's "From ad to customer" row. */
+.panel { overflow: hidden; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 24px; border-bottom: 1px solid var(--crm-line); }
+.head small { font-size: 12px; color: var(--crm-muted); }
+
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
+.tile { display: grid; align-content: start; gap: 2px; min-width: 0; padding: 20px 24px; border-left: 1px solid var(--crm-line); }
+.tile:nth-child(4n + 1) { border-left: 0; }
+.tile:nth-child(n + 5) { border-top: 1px solid var(--crm-line); }
+.tile dt { font-size: 13px; font-weight: 500; color: var(--crm-muted); }
+.tile dd { margin: 0; }
+.tile dd:not(.note) { font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -.02em; color: var(--crm-ink); font-variant-numeric: tabular-nums; }
+.tile dd.good { color: #11683f; }
+.tile dd.bad { color: #a11d32; }
+.note { font-size: 12px; line-height: 17px; color: var(--crm-muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fix { display: inline; padding: 0; border: 0; background: none; color: var(--crm-accent); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+
+.foot { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 14px 24px 18px; border-top: 1px solid var(--crm-line); }
+.foot p { flex: 1 1 360px; margin: 0; font-size: 12px; line-height: 18px; color: var(--crm-muted); }
+.foot small { font-size: 12px; color: var(--crm-muted); }
+.foot :global(.crm-button-secondary) { display: inline-flex; align-items: center; gap: 6px; }
+.foot :global(.crm-button-secondary) svg { width: 14px; height: 14px; }
+
+.form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; align-items: end; gap: 12px; padding: 0 24px 20px; }
+.form label { display: grid; gap: 4px; font-size: 12px; font-weight: 500; color: var(--crm-muted); }
+.form input, .form select { min-width: 0; }
+.entries { grid-column: 1 / -1; display: grid; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.entries li { display: grid; grid-template-columns: minmax(0, 1fr) auto 32px; align-items: center; gap: 12px; padding: 6px 0 6px 12px; border: 1px solid var(--crm-line); border-radius: 8px; font-size: 13px; color: var(--crm-muted); }
+.entries strong { color: var(--crm-ink); font-variant-numeric: tabular-nums; }
+.entries button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--crm-muted); cursor: pointer; }
+.entries button:hover { background: var(--crm-subtle); color: #a11d32; }
+.entries svg { width: 14px; height: 14px; }
+
+:global(#crm-app[data-theme="glass"]) .tile dd.good { color: #4fd58f; }
+:global(#crm-app[data-theme="glass"]) .tile dd.bad { color: #ff8a9b; }
+
+@media (max-width: 1000px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile:nth-child(4n + 1) { border-left: 1px solid var(--crm-line); }
+  .tile:nth-child(odd) { border-left: 0; }
+  .tile:nth-child(n + 3) { border-top: 1px solid var(--crm-line); }
+  .form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .head, .tile, .foot { padding-inline: 20px; }
+  .tile dd:not(.note) { font-size: 24px; line-height: 32px; }
+  .form { grid-template-columns: minmax(0, 1fr); padding-inline: 20px; }
+}

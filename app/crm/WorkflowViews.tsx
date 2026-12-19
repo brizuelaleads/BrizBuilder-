@@ -33,6 +33,7 @@ import {
   callRailIngestionView,
 } from "../../lib/callrail-ingestion-state";
 import { Badge, dateTime } from "./ui";
+import { MetaBookingSharing } from "./MetaBookingSharing";
 
 type Mutate = (
   input: Record<string, unknown>,
@@ -127,6 +128,7 @@ export function ConnectionsView({
   googleAccess,
   onOpenView,
   squareSandbox = false,
+  metaBookingSharing = [],
 }: {
   clients: CrmClient[];
   connections: CrmProviderConnection[];
@@ -150,6 +152,8 @@ export function ConnectionsView({
   onOpenView?: (view: "payments" | "profiles" | "calendar") => void;
   /** Square is in test mode: its sign-in needs a Square test account open first. */
   squareSandbox?: boolean;
+  /** Businesses that send confirmed Square bookings to Meta. */
+  metaBookingSharing?: Array<{ clientId: string; enabled: boolean }>;
 }) {
   const [localClient, setLocalClient] = useState(clients[0]?.id ?? "");
   const [integrationQuery, setIntegrationQuery] = useState("");
@@ -1029,6 +1033,12 @@ export function ConnectionsView({
                     want conversions to start counting.
                   </p>
                 )}
+                <MetaBookingSharing
+                  clientId={clientId}
+                  enabled={metaBookingSharing.some((row) => row.clientId === clientId && row.enabled)}
+                  live={metaLive}
+                  mutate={mutate}
+                />
                 <div className="crm-connection-actions">
                   {metaLive ? null : (
                     <button

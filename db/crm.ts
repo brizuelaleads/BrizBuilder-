@@ -249,6 +249,10 @@ export type CrmTask = {
 export type CrmAppointment = {
   source?: "square";
   bookedAt?: string;
+  /** Square: the booked services' price in cents; null when not known. */
+  valueCents?: number | null;
+  /** Square: whether this booking was sent to Meta as a Schedule event. */
+  metaStatus?: "sending" | "sent" | "failed" | "skipped" | null;
   canViewSquareContact?: boolean;
   id: string;
   clientId: string;
@@ -471,6 +475,35 @@ export type CrmMetaAdInsight = {
   spendCents: number;
   impressions: number;
   clicks: number;
+  /** Clicks whose landing page finished loading, as Meta measured them. */
+  landingPageViews: number;
+  /** Schedule conversions Meta credited to this ad on this day. */
+  schedules: number;
+  /** Value of those Schedule conversions, in cents. */
+  scheduleValueCents: number;
+};
+
+/**
+ * One day of first-party website activity from the BrizBuilder snippet, per
+ * paid source ("none" when the visit did not come from an ad). Distinct
+ * visitors per day: a visitor who comes back the next day counts again.
+ */
+export type CrmWebsiteDay = {
+  clientId: string;
+  date: string;
+  adPlatform: string;
+  visitors: number;
+  bookingAttempts: number;
+};
+
+/** Spend on an ad platform BrizBuilder does not read automatically. */
+export type CrmAdSpendEntry = {
+  id: string;
+  clientId: string;
+  platform: string;
+  spentOn: string;
+  amountCents: number;
+  note: string | null;
 };
 
 /**
@@ -708,6 +741,12 @@ export type CrmBootstrap = {
   metaAdInsights: CrmMetaAdInsight[];
   /** Most recent backfill per client, running or finished. Empty on D1. */
   metaAdsBackfills: CrmMetaAdsBackfill[];
+  /** Ninety days of snippet activity per client. Empty on D1. */
+  websiteDays: CrmWebsiteDay[];
+  /** Hand-entered spend for ninety days. Empty on D1. */
+  adSpendEntries: CrmAdSpendEntry[];
+  /** Clients whose confirmed Square bookings are sent to Meta. */
+  metaBookingSharing: Array<{ clientId: string; enabled: boolean }>;
   aiAuthorizations: CrmAiAuthorization[];
   aiActivities: CrmAiActivity[];
   aiConnectorRuntime: { configured: boolean; endpoint: string };
@@ -1103,6 +1142,9 @@ export async function getCrmBootstrap(user: ChatGPTUser): Promise<CrmBootstrap> 
     providerConnections: [],
     metaAdInsights: [],
     metaAdsBackfills: [],
+    websiteDays: [],
+    adSpendEntries: [],
+    metaBookingSharing: [],
     aiAuthorizations: [],
     aiActivities: [],
     aiConnectorRuntime: { configured: false, endpoint: "" },

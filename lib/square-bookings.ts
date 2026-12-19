@@ -20,7 +20,9 @@ export function requestedSquareScopes(invoices: readonly string[], existing: unk
   // Preserve active grants when an owner explicitly adds another feature.
   const billing = purpose === "invoices" || (Array.isArray(existing) && existing.includes("INVOICES_WRITE"));
   const bookings = purpose === "bookings" || canReadBookings(existing);
-  return [...new Set([...(billing ? invoices : []), ...(bookings ? BOOKING_SCOPES : [])])];
+  // ITEMS_READ lets the Ads tab value a booking at its service price. It is
+  // requested with bookings but never required to read them.
+  return [...new Set([...(billing ? invoices : []), ...(bookings ? [...BOOKING_SCOPES, "ITEMS_READ"] : [])])];
 }
 
 export type BookingLocation = { id: string; name: string };

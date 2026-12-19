@@ -7,6 +7,8 @@ import {
   bookingCustomer, bookingRange, canReadBookings, normalizeBooking, SCAN_WINDOWS, squareId,
   type BookingLocation, type BookingPreview, type BookingSummary,
 } from "../lib/square-bookings";
+import { afterBookingConfirmed } from "./square-booking-meta";
+import { canReadPrices } from "../lib/square-booking-value";
 
 // Supabase rows follow the same shape as the existing Square adapter.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -46,8 +48,15 @@ export async function bookingSettings(c: Row) {
     since: c.booking_since as string | null, paused: Boolean(c.booking_paused),
     locationName: c.booking_location_name as string | null,
     lastChecked: c.booking_checked_at as string | null, issue: c.booking_issue as string | null,
-    counts,
+    counts, pricesReadable: canReadPrices(c.scopes), metaSharing: await metaSharingFor(c),
   };
+}
+
+async function metaSharingFor(c: Row) {
+  if (!c.client_id) return false;
+  const { data } = await db().from("meta_conversion_credentials").select("share_square_bookings")
+    .eq("organization_id", c.organization_id).eq("client_id", c.client_id).maybeSingle();
+  return data?.share_square_bookings === true;
 }
 
 function change(c: Row, fields: Row) {
@@ -149,7 +158,8 @@ async function processBooking(job: Row, access: Token) {
   const id = squareId(job.booking_id);
   if (!id) throw new Error("Invalid booking reference.");
   const token = await access(c);
-  const booking = normalizeBooking(await readSquareBooking(token, id), selection(c));
+  const raw = await readSquareBooking(token, id);
+  const booking = normalizeBooking(raw, selection(c));
   if (booking) {
     let customer = null;
     let retryCustomer = false;
@@ -170,6 +180,8 @@ async function processBooking(job: Row, access: Token) {
       p_location: c.booking_location_id, p_since: c.booking_since, p_booking: booking, p_customer: customer,
     }));
     if (retryCustomer) throw new Error("Customer lookup needs a retry.");
+    if (await afterBookingConfirmed(c, raw, booking, customer, token))
+      throw new Error("Meta could not be reached. Retry the send.");
   }
   await settle(job, { finished_at: new Date().toISOString() });
 }

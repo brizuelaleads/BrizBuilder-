@@ -17,7 +17,7 @@ export const MAX_BACKFILL_DAYS = 366;
 // The scheduled sync owns the most recent days and re-fetches them every tick
 // as Meta restates. A backfill that also wrote them would race it for the same
 // keys, so it stops here and lets the sync finish the range.
-export const RESTATEMENT_RESERVED_DAYS = 3;
+export const RESTATEMENT_RESERVED_DAYS = 9;
 
 const DAY_MS = 86_400_000;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
@@ -50,7 +50,7 @@ export function latestBackfillDay(today = new Date()): string {
  * Returns the range actually fetchable, or throws the reason it is not. The
  * tail is clamped rather than rejected: "last 30 days" is a sensible thing to
  * ask for, and the right answer is to fetch the days the sync does not already
- * own instead of refusing the whole request over three of them.
+ * own instead of refusing the whole request over those.
  *
  * A real calendar date is required, not merely a well-shaped string: Date.parse
  * accepts 2026-02-31 and rolls it forward, which would silently fetch a

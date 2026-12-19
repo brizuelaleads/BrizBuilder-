@@ -20,7 +20,7 @@ import { getSupabaseAdminClient } from "./supabase/server";
 
 // Filling in Meta ad spend from before the connection existed.
 //
-// The scheduled sync only ever looks at the last three days, so a client
+// The scheduled sync only ever looks at the last nine days, so a client
 // connected today has no history and every cost-per-lead figure is computed
 // against a partial denominator. A backfill walks backwards through the range
 // the operator asks for and writes the same rows the sync writes.

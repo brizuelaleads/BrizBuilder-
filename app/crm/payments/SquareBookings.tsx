@@ -70,7 +70,7 @@ export function SquareBookings({ data, clientId, connectHref, onData }: Props) {
           {settings.paused ? "Paused" : "Active"}
         </Badge>}
         {data.environment !== "production" && <Badge tone="orange">Sandbox</Badge>}
-        <Badge>Meta sharing off</Badge>
+        <Badge tone={settings?.metaSharing ? "green" : undefined}>{settings?.metaSharing ? "Sent to Meta" : "Meta sharing off"}</Badge>
       </div>
       {!settings?.since ? (
         <>
@@ -132,7 +132,13 @@ export function SquareBookings({ data, clientId, connectHref, onData }: Props) {
               <div><dt>Failed</dt><dd>{counts.failed}</dd></div>
             </dl>
           ) : <p>Booking counts are unavailable. Refresh to try again.</p>}
-          <small>{settings.lastChecked ? "Last scheduled check " + dateTime(settings.lastChecked) : "Waiting for the first scheduled check."} Counts include direct bookings. Square does not tell us which ad led to a booking.</small>
+          <small>{settings.lastChecked ? "Last scheduled check " + dateTime(settings.lastChecked) : "Waiting for the first scheduled check."} Counts include direct bookings. Square does not tell us which ad led to a booking; Meta can, once bookings are sent to it from Connections.</small>
+          {!settings.pricesReadable && data.canConnect && (
+            <p>
+              To show what bookings are worth on the Ads tab, allow BrizBuilder to read service prices.{" "}
+              <a href={bookingHref}>Allow price access</a>
+            </p>
+          )}
           {settings.paused && <p>Existing appointments stay visible. Resuming checks for changes during the pause.</p>}
           {settings.issue && <p role="alert">{settings.issue}</p>}
           {Boolean(counts?.failed) && <p role="alert">Some updates failed. Check access and retry.</p>}

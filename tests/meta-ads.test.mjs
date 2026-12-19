@@ -118,7 +118,7 @@ test("an abandoned claim is recoverable", () => {
 test("the restatement window is re-fetched and upserted, not appended", () => {
   // Meta adjusts recent days after the fact. Re-reading and upserting is what
   // makes the stored numbers converge instead of freezing at first report.
-  assert.match(syncSource, /RESTATEMENT_WINDOW_DAYS = 3/);
+  assert.match(syncSource, /RESTATEMENT_WINDOW_DAYS = 9/);
   assert.match(
     syncSource,
     /onConflict: "organization_id,client_id,date_start,ad_id"/,
@@ -451,12 +451,12 @@ test("a backfill range stops short of the window the sync owns", async () => {
     "../lib/meta-ads-range.ts"
   );
   const today = new Date("2026-09-03T12:00:00Z");
-  assert.equal(latestBackfillDay(today), "2026-08-31");
+  assert.equal(latestBackfillDay(today), "2026-08-25");
 
   // Asking through today is reasonable; the answer is the part the sync does
   // not already re-fetch every fifteen minutes.
   const clamped = resolveBackfillRange("2026-08-01", "2026-09-03", today);
-  assert.deepEqual(clamped, { since: "2026-08-01", until: "2026-08-31" });
+  assert.deepEqual(clamped, { since: "2026-08-01", until: "2026-08-25" });
 
   // A range entirely in the past is untouched.
   const past = resolveBackfillRange("2026-06-01", "2026-06-30", today);
@@ -482,7 +482,7 @@ test("malformed, reversed and oversized ranges are refused", async () => {
     [null, undefined, /YYYY-MM-DD/],
     ["2026-13-45", "2026-14-99", /real calendar dates|YYYY-MM-DD/],
     ["2026-08-30", "2026-08-01", /start date must be on or before/],
-    ["2020-01-01", "2026-08-31", /at most 366 days/],
+    ["2020-01-01", "2026-08-25", /at most 366 days/],
   ];
   for (const [since, until, pattern] of cases) {
     assert.throws(

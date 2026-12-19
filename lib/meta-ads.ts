@@ -7,6 +7,8 @@ import { readRuntimeValue } from "./supabase/env";
 import { normalizeAdAccountId } from "./meta-ads-ids.ts";
 
 // Re-exported so callers reach every Meta Ads helper through one module.
+import { readMetaAction, SCHEDULE_FAMILY } from "./meta-actions";
+export { readMetaAction };
 export { normalizeAdAccountId };
 
 // Server-side Meta Marketing API client: reading spend and delivery out of an
@@ -53,6 +55,12 @@ export type MetaAdInsightRow = {
   spendCents: number;
   impressions: number;
   clicks: number;
+  /** Clicks whose landing page finished loading, as Meta measured them. */
+  landingPageViews: number;
+  /** Schedule conversions Meta credited to this ad on this day. */
+  schedules: number;
+  /** The value sent with those Schedule conversions, in cents. */
+  scheduleValueCents: number;
 };
 
 export type MetaAdsFailureStatus = "unauthorized" | "rate_limited" | "error";
@@ -161,6 +169,7 @@ function count(value: unknown): number {
   return Math.trunc(parsed);
 }
 
+
 /**
  * The ad accounts this token can see.
  *
@@ -264,7 +273,8 @@ export async function fetchMetaAdInsights(input: {
       time_increment: "1",
       time_range: JSON.stringify({ since: input.since, until: input.until }),
       fields:
-        "date_start,campaign_id,campaign_name,adset_id,ad_id,ad_name,spend,impressions,clicks",
+        "date_start,campaign_id,campaign_name,adset_id,ad_id,ad_name,spend,impressions,clicks," +
+        "actions,action_values",
       limit: String(META_INSIGHTS_PAGE_SIZE),
     },
   );
@@ -294,6 +304,14 @@ export async function fetchMetaAdInsights(input: {
         spendCents: spendToCents(record.spend),
         impressions: count(record.impressions),
         clicks: count(record.clicks),
+        landingPageViews: readMetaAction(record.actions, "landing_page_view", null, count),
+        schedules: readMetaAction(record.actions, "schedule_total", SCHEDULE_FAMILY, count),
+        scheduleValueCents: readMetaAction(
+          record.action_values,
+          "schedule_total",
+          SCHEDULE_FAMILY,
+          spendToCents,
+        ),
       });
     }
 

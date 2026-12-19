@@ -19,7 +19,7 @@ const sample = {
 
 test("booking-only authorization asks for reads and adding either feature preserves existing access", () => {
   const booking = requestedSquareScopes(SQUARE_SCOPES, [], "bookings");
-  assert.deepEqual(booking, BOOKING_SCOPES);
+  assert.deepEqual(booking, [...BOOKING_SCOPES, "ITEMS_READ"]);
   assert.ok(booking.every(item => item.endsWith("_READ")));
   assert.ok(isBookingOnly(booking));
   assert.equal(canReadBookings(SQUARE_SCOPES), false);
@@ -32,6 +32,7 @@ test("booking-only authorization asks for reads and adding either feature preser
     assert.equal(isBookingOnly(both), false);
     assert.ok(canReadBookings(both));
     assert.deepEqual(new Set(both), new Set([...booking, ...SQUARE_SCOPES]));
+    assert.ok(both.includes("ITEMS_READ"));
     assert.equal(new Set(both).size, both.length);
   }
 });
