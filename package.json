@@ -57,7 +57,7 @@
     "test:booking-funnel": "node --experimental-strip-types --test tests/ads-money.test.mjs tests/booking-funnel.test.mjs tests/square-booking-meta.test.mjs",
     "test:concurrency": "node --experimental-strip-types --test tests/production-readiness-concurrency.test.mjs",
     "test:settings": "node --experimental-strip-types --test tests/settings-security.test.mjs",
-    "test:square": "node --experimental-strip-types --test tests/square-invoicing.test.mjs tests/square-recurring.test.mjs tests/square-bookings.test.mjs tests/square-bookings-db.test.mjs tests/square-bookings-sync.test.mjs"
+    "test:square": "node --experimental-strip-types --test tests/square-invoicing.test.mjs tests/square-recurring.test.mjs tests/square-bookings.test.mjs tests/square-bookings-db.test.mjs tests/square-bookings-sync.test.mjs tests/square-services.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/anybody": "^5.3.0",

@@ -8,6 +8,7 @@ import {
   getSquareBookingContact,
   getSquareWorkspace,
   manageSquareBookings,
+  squareServicesForScope,
   parseSquareScope,
   sendSquareInvoice,
   setRecurringPlanStatus,
@@ -51,6 +52,10 @@ export async function GET(request: Request) {
   try {
     const params = new URL(request.url).searchParams;
     const scope = parseSquareScope(params.get("scope"), params.get("clientId"));
+    if (params.get("view") === "services")
+      return Response.json(await squareServicesForScope(user, scope, {
+        mode: "list", search: params.get("search") ?? "", cursor: params.get("cursor") ?? "",
+      }), { headers: PRIVATE_NO_STORE });
     return Response.json(
       { data: await getSquareWorkspace(user, scope) },
       { headers: PRIVATE_NO_STORE },
@@ -109,6 +114,9 @@ export async function POST(request: Request) {
     const scope = parseSquareScope(input.scope, input.clientId);
     let result: unknown;
     switch (input.action) {
+      case "save_service":
+        return Response.json(await squareServicesForScope(user, scope, { mode: "save", input }),
+          { headers: PRIVATE_NO_STORE });
       case "booking_contact": {
         const contact = await getSquareBookingContact(user, scope, input.appointmentId);
         return Response.json({ contact }, { headers: PRIVATE_NO_STORE });

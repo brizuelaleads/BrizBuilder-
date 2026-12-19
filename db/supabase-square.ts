@@ -23,6 +23,7 @@ import {
 } from "./square-booking-sync";
 import {
   SquareApiError,
+  listSquareServices, saveSquareService,
   checkSquareGrant,
   attachSquareInvoicePdf,
   buildSquareAuthorizationUrl,
@@ -498,6 +499,7 @@ function savedItemsFrom(invoices: Row[]): SquareWorkspace["savedItems"] {
 }
 
 export type SquareWorkspace = {
+  canEditServices: boolean;
   bookings: Awaited<ReturnType<typeof bookingSettings>> | null;
   scope: "agency" | "client";
   configured: boolean;
@@ -628,6 +630,7 @@ export async function getSquareWorkspace(
     environment: runtime.environment,
     webhookReady: runtime.webhookReady,
     bookings,
+    canEditServices: Boolean(bookings && canConnect && visible?.scopes?.includes("ITEMS_WRITE")),
     canConnect,
     canInvoice,
     connection: visible
@@ -658,14 +661,16 @@ export async function getSquareWorkspace(
 export async function beginSquareConnect(
   user: ChatGPTUser,
   scope: SquareScope,
-  purpose: "bookings" | "invoices" = "invoices",
+  purpose: "bookings" | "services" | "invoices" = "invoices",
 ): Promise<string> {
   const { context, clientId } = await authorize(user, scope, "connect");
-  if (purpose === "bookings" && !clientId) throw new Error("Choose a business for bookings.");
+  if (purpose !== "invoices" && !clientId) throw new Error("Choose a business for bookings.");
   if (!getSquareRuntimeStatus().ready)
     throw new Error("Square is not configured on BrizBuilder yet.");
 
   const current = await connectionFor(context.organizationId, clientId);
+  if (purpose === "services" && (!isLive(current) || !canReadBookings(current.scopes)))
+    throw new Error("Connect Square bookings before enabling service editing.");
   const requested = requestedSquareScopes(SQUARE_SCOPES, isLive(current) ? current.scopes : [], purpose);
 
   const state = `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll("-", "");
@@ -1526,6 +1531,36 @@ export async function getSquareBookingContact(
     return await readBookingContact(connection, appointmentId, liveAccessToken);
   } catch {
     throw new Error("Could not read contact details from Square. Check the connection and try again.");
+  }
+}
+
+export async function squareServicesForScope(
+  user: ChatGPTUser, scope: SquareScope, request:
+    | { mode: "list"; search: string; cursor: string }
+    | { mode: "save"; input: Record<string, unknown> },
+) {
+  const { context, clientId } = await authorize(user, scope, request.mode === "save" ? "connect" : "view");
+  if (!clientId) throw new Error("Forbidden");
+  const connection = await connectionFor(context.organizationId, clientId);
+  if (!isLive(connection) || !canReadBookings(connection.scopes) || !connection.scopes.includes("ITEMS_READ") ||
+      !connection.booking_location_id || !connection.booking_since ||
+      (request.mode === "save" && !connection.scopes.includes("ITEMS_WRITE"))) throw new Error("Forbidden");
+  const location = connection.booking_location_id;
+  try {
+    const token = await liveAccessToken(connection);
+    if (request.mode === "list")
+      return await listSquareServices(token, location, request.cursor, request.search.trim().slice(0, 255));
+    const service = await saveSquareService(token, location, request.input);
+    await writeSupabaseAuditEvent(context, "square.service.updated", "square_connection",
+      String(connection.id), { serviceId: service.id }, clientId);
+    return { service };
+  } catch (error) {
+    if (error instanceof SquareApiError) {
+      if (error.unauthorized || error.status === 403)
+        throw new Error("Reconnect Square and check catalog permissions.");
+      throw new Error("Square could not complete the request. Reload services and check the details.");
+    }
+    throw error;
   }
 }
 

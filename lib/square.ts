@@ -2,6 +2,7 @@
 // The rules these calls rely on (validation, payload mapping, signatures,
 // encryption) live in ./square-core, which has no runtime dependencies.
 
+import { serviceView, staleService, updateService } from "./square-services";
 import { readRuntimeValue } from "./supabase/env";
 import {
   SQUARE_API_VERSION,
@@ -338,6 +339,33 @@ export async function readSquareBooking(token: string, id: string) {
 
 export async function readSquareCustomer(token: string, id: string) {
   return (await squareApi(token, "GET", "/customers/" + encodeURIComponent(id))).customer;
+}
+
+export async function listSquareServices(token: string, location: string, cursor: string, search: string) {
+  const result = await squareApi(token, "POST", "/catalog/search-catalog-items", {
+    product_types: ["APPOINTMENTS_SERVICE"], enabled_location_ids: [location],
+    limit: 50, ...(cursor && { cursor }), ...(search && { text_filter: search }),
+  });
+  const services = (Array.isArray(result.items) ? result.items : [])
+    .map(item => serviceView(item, location)).filter(item => item !== null);
+  return { services, cursor: asString(result.cursor) || null };
+}
+
+export async function saveSquareService(token: string, location: string, input: Record<string, unknown>) {
+  if (typeof input.id !== "string" || !/^[A-Za-z0-9_-]{1,192}$/.test(input.id))
+    throw new Error("Invalid service ID.");
+  const current = await squareApi(token, "GET", "/catalog/object/" + input.id);
+  const object = updateService(current.object, location, input);
+  const result = await squareApi(token, "POST", "/catalog/object", {
+    idempotency_key: crypto.randomUUID(), object,
+  }).catch(error => {
+    if (error instanceof SquareApiError && (error.code === "VERSION_MISMATCH" || error.status === 409))
+      throw new Error(staleService);
+    throw error;
+  });
+  const saved = serviceView(result.catalog_object, location);
+  if (!saved || saved.id !== object.id) throw new Error("Reload services to confirm the change in Square.");
+  return saved;
 }
 
 /** Catalog objects by id, without related objects. Needs ITEMS_READ. */

@@ -1,0 +1,31 @@
+.catalog, .box, .catalog label { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.catalog { font-size: 14px; line-height: 1.45; }
+.catalog p { color: var(--crm-muted); font-size: 13px; margin: 0; }
+.catalog p[role=status] { color: var(--crm-ink); font-weight: 600; }
+.catalog [role=alert] { color: var(--danger); }
+.box { padding: 16px; border: 1px solid var(--crm-line); border-radius: 12px; background: var(--crm-card); }
+.box strong { font-size: 15px; }
+.catalog label { font-weight: 500; gap: 6px; font-size: 13px; }
+.actions, .search, .option { display: flex; gap: 8px; align-items: center; }
+.actions { flex-wrap: wrap; justify-content: flex-end; }
+.option { border-top: 1px solid var(--crm-line); padding-top: 12px; justify-content: space-between; }
+.option p { margin-top: 3px; font-variant-numeric: tabular-nums; }
+:global(#crm-app) .catalog :is(button,input,a) {
+  min-height: 38px; padding: 7px 12px; border: 1px solid var(--crm-line); border-radius: 8px;
+  background: var(--crm-card); color: var(--crm-ink); font-size: 13px; box-shadow: none;
+}
+:global(#crm-app) .catalog input { min-width: 0; width: 100%; font-size: 16px; }
+:global(#crm-app) .catalog :is(button,a) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+  width: auto; max-width: 100%; font-weight: 500; text-decoration: none; cursor: pointer;
+}
+:global(#crm-app) .catalog .actions :is(button[type=submit],a:last-child) {
+  background: var(--crm-accent); color: var(--crm-on-accent,#fff); border-color: transparent;
+}
+:global(#crm-app) .catalog :is(button,a):hover { filter: brightness(.95); }
+:global(#crm-app) .catalog button:disabled { opacity: .6; cursor: wait; }
+
+@container (max-width: 370px) {
+  .actions { justify-content: stretch; }
+  :global(#crm-app) .catalog .actions :is(button,a) { width: 100%; }
+}

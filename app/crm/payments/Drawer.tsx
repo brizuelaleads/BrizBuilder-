@@ -23,7 +23,10 @@ export function Drawer({
       ref={ref}
       className={styles.drawer}
       aria-labelledby={id}
-      onCancel={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}

@@ -5,6 +5,7 @@ import { CalendarCheck, ChevronDown, RefreshCw } from "lucide-react";
 import type { SquareWorkspace } from "../../../db/supabase-square";
 import type { BookingLocation, BookingPreview } from "../../../lib/square-bookings";
 import { Badge, dateTime } from "../ui";
+import { Services } from "./Services";
 import styles from "./SquareBookings.module.css";
 
 type Props = {
@@ -18,6 +19,7 @@ type Props = {
 };
 
 export function SquareBookings({ expanded, onExpand, panelRef, data, clientId, connectHref, onData }: Props) {
+  const [servicesOpen, setServicesOpen] = useState(false);
   const detailsId = useId();
   const [locations, setLocations] = useState<BookingLocation[]>([]);
   const [locationId, setLocationId] = useState("");
@@ -78,6 +80,7 @@ export function SquareBookings({ expanded, onExpand, panelRef, data, clientId, c
         </div>
         {settings?.since && (
           <div className={styles.tools}>
+            <button type="button" onClick={() => setServicesOpen(true)} aria-haspopup="dialog">Services</button>
             <button type="button" title="Refresh counts" aria-label="Refresh counts"
               disabled={busy} onClick={() => void run("refresh")}>
               <RefreshCw aria-hidden="true" />
@@ -89,6 +92,10 @@ export function SquareBookings({ expanded, onExpand, panelRef, data, clientId, c
           </div>
         )}
       </div>
+      {servicesOpen && settings?.since && (
+        <Services key={clientId} clientId={clientId} data={data} connectHref={connectHref}
+          close={() => setServicesOpen(false)} />
+      )}
       {!settings?.since ? (
         <div className={styles.setup}>
           <p>Show new online bookings in Leads and on your calendar. Square handles booking, deposits, cancellations and no-show fees.</p>
