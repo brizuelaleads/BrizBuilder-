@@ -169,19 +169,19 @@ function SnippetBox() {
  * Money out against money in, as two bars on one scale: the comparison a
  * business owner makes in their head, drawn so it does not have to be.
  */
-function MoneyBars({ spentCents, earnedCents }: { spentCents: number; earnedCents: number }) {
-  const scale = Math.max(spentCents, earnedCents, 1);
-  const width = (cents: number) =>
-    `${cents > 0 ? Math.max((cents / scale) * 100, 2) : 0}%`;
+function MoneyBars({ spentCents, earnedCents }: { spentCents: number | null; earnedCents: number | null }) {
+  const scale = Math.max(spentCents ?? 0, earnedCents ?? 0, 1);
+  const width = (cents: number | null) =>
+    `${cents != null && cents > 0 ? Math.max((cents / scale) * 100, 2) : 0}%`;
   return (
-    <dl className="crm-ads-money" aria-label={`Spent ${dollars(spentCents)}, earned ${dollars(earnedCents)}`}>
+    <dl className="crm-ads-money" aria-label={`Spent ${cost(spentCents)}, earned ${cost(earnedCents)}`}>
       <div className="is-spent">
         <dt>Spent</dt>
         <dd>
           <span className="crm-ads-money-bar" aria-hidden="true">
             <span style={{ width: width(spentCents) } as CSSProperties} />
           </span>
-          <strong>{dollars(spentCents)}</strong>
+          <strong>{cost(spentCents)}</strong>
         </dd>
       </div>
       <div className="is-earned">
@@ -190,7 +190,7 @@ function MoneyBars({ spentCents, earnedCents }: { spentCents: number; earnedCent
           <span className="crm-ads-money-bar" aria-hidden="true">
             <span style={{ width: width(earnedCents) } as CSSProperties} />
           </span>
-          <strong>{dollars(earnedCents)}</strong>
+          <strong>{cost(earnedCents)}</strong>
         </dd>
       </div>
     </dl>
@@ -205,13 +205,13 @@ function JourneyStep({
   rate,
 }: {
   label: string;
-  value: number;
+  value: number | null;
   each?: number | null;
   rate?: string | null;
 }) {
   return (
     <li className="crm-ads-step">
-      <strong>{count(value)}</strong>
+      <strong>{value == null ? "—" : count(value)}</strong>
       <span>{label}</span>
       {rate !== undefined ? (
         <em className="crm-ads-step-rate" title="Share of the step before">
@@ -709,7 +709,7 @@ export function AdsView({
       : 0;
   const budgetText = !budgetCents
     ? "No monthly budget set"
-    : budgetComparable
+    : budgetComparable && metaAdInsights.length
       ? `${budgetUsedPercent}% of ${dollars(budgetCents)} monthly budget`
       : `${dollars(budgetCents)} monthly budget`;
 
@@ -750,9 +750,7 @@ export function AdsView({
           {currency && currency !== "USD" ? ` Amounts in ${currency}.` : ""}
         </span>
       </div>
-      {report.setupState === "ready" || report.setupState === "missing_url_parameters" ? (
-        <span className="crm-ads-range">{rangeLabel}</span>
-      ) : null}
+      <span className="crm-ads-range">{rangeLabel}</span>
     </section>
   );
 
@@ -782,54 +780,16 @@ export function AdsView({
     />
   ) : null;
 
-  if (report.setupState === "not_connected") {
-    return (
-      <div className="crm-view crm-dashboard-view crm-ads-view">
-        {heading}
-        {bookingResults}
-        <EmptyState
-          title="Meta Ads is not connected"
-          description="Connect an ad account and spend starts arriving within fifteen minutes. Until then there is nothing to report."
-          action={
-            <button className="crm-button-primary" onClick={onOpenConnections}>
-              Go to Connections
-            </button>
-          }
-        />
-      </div>
-    );
-  }
-
-  if (report.setupState === "no_data") {
-    return (
-      <div className="crm-view crm-dashboard-view crm-ads-view">
-        {heading}
-        {bookingResults}
-        <EmptyState
-          title="Connected, no spend yet"
-          description={
-            backfill?.status === "running"
-              ? `Backfilling history — ${backfill.daysDone} of ${backfill.daysTotal} days done, ${count(backfill.rowsWritten)} rows so far. Numbers appear as it goes.`
-              : "The account is connected but no days have synced yet. The first sync runs within fifteen minutes, or backfill history from the connection card."
-          }
-          action={
-            <button className="crm-button-secondary" onClick={onOpenConnections}>
-              {backfill?.status === "running"
-                ? "View backfill"
-                : "Backfill history"}
-            </button>
-          }
-        />
-      </div>
-    );
-  }
+  // The whole tab is always open. Until Meta has reported anything, its figures
+  // read as a dash: a zero would look like a result.
+  const hasMetaData = metaAdInsights.length > 0;
 
   return (
     <div className="crm-view crm-dashboard-view crm-ads-view">
       {heading}
 
       {/* Status notes sit as slim bars above the report, not blocks in it. */}
-      {report.disconnected ? (
+      {report.disconnected && hasMetaData ? (
         <div className="crm-ads-toast is-warning" role="status">
           <PlugZap aria-hidden="true" />
           <p>
@@ -860,7 +820,17 @@ export function AdsView({
         </section>
       ) : null}
 
-      {report.backfillAvailable && !backfillDismissed ? (
+      {!hasMetaData && connected && backfill?.status === "running" ? (
+        <div className="crm-ads-toast" role="status">
+          <CalendarDays aria-hidden="true" />
+          <p>
+            <strong>Backfilling history.</strong>{" "}
+            <span>
+              {backfill.daysDone} of {backfill.daysTotal} days done. Numbers appear as it goes.
+            </span>
+          </p>
+        </div>
+      ) : report.backfillAvailable && !backfillDismissed ? (
         <div className="crm-ads-toast" role="status">
           <CalendarDays aria-hidden="true" />
           <p>
@@ -895,14 +865,23 @@ export function AdsView({
           <strong>{backPerDollar(totals.roas)}</strong>
           <Verdict roas={totals.roas} />
           <p className="crm-ads-score-story">
-            {dollars(totals.spendCents)} spent <ArrowRight aria-hidden="true" />{" "}
-            {plural(totals.leads, "lead")} <ArrowRight aria-hidden="true" />{" "}
-            {plural(totals.won, "job")} won <ArrowRight aria-hidden="true" />{" "}
-            {dollars(totals.revenueCents)} earned
+            {hasMetaData ? (
+              <>
+                {dollars(totals.spendCents)} spent <ArrowRight aria-hidden="true" />{" "}
+                {plural(totals.leads, "lead")} <ArrowRight aria-hidden="true" />{" "}
+                {plural(totals.won, "job")} won <ArrowRight aria-hidden="true" />{" "}
+                {dollars(totals.revenueCents)} earned
+              </>
+            ) : (
+              "No Meta ad data yet"
+            )}
           </p>
         </div>
         <div className="crm-ads-score-money">
-          <MoneyBars spentCents={totals.spendCents} earnedCents={totals.revenueCents} />
+          <MoneyBars
+            spentCents={hasMetaData ? totals.spendCents : null}
+            earnedCents={hasMetaData ? totals.revenueCents : null}
+          />
           <p className="crm-ads-score-budget">
             <span>{budgetText}</span>
             <span>{ratio(totals.roas)} return on ad spend</span>
@@ -930,8 +909,12 @@ export function AdsView({
         </header>
         {report.campaigns.length === 0 ? (
           <EmptyState
-            title="No campaigns in this range"
-            description="Widen the date range, or backfill history if the account was connected recently."
+            title={hasMetaData ? "No campaigns in this range" : "No campaigns yet"}
+            description={
+              hasMetaData
+                ? "Widen the date range, or backfill history if the account was connected recently."
+                : "Each Meta campaign gets a row here with its spend, leads, bookings and return."
+            }
           />
         ) : (
           <table className="crm-ads-table">
@@ -1083,11 +1066,11 @@ export function AdsView({
           </div>
         </header>
         <ol>
-          <JourneyStep label="saw your ads" value={totals.impressions} />
-          <JourneyStep label="clicked" value={totals.clicks} rate={percent(totals.ctr)} each={totals.cpcCents} />
-          <JourneyStep label="became leads" value={totals.leads} rate={share(totals.leads, totals.clicks)} each={totals.costPerLeadCents} />
-          <JourneyStep label="booked a job" value={totals.booked} rate={share(totals.booked, totals.leads)} each={totals.costPerBookedCents} />
-          <JourneyStep label="became customers" value={totals.won} rate={share(totals.won, totals.booked)} each={totals.costPerWonCents} />
+          <JourneyStep label="saw your ads" value={hasMetaData ? totals.impressions : null} />
+          <JourneyStep label="clicked" value={hasMetaData ? totals.clicks : null} rate={percent(totals.ctr)} each={totals.cpcCents} />
+          <JourneyStep label="became leads" value={hasMetaData ? totals.leads : null} rate={share(totals.leads, totals.clicks)} each={totals.costPerLeadCents} />
+          <JourneyStep label="booked a job" value={hasMetaData ? totals.booked : null} rate={share(totals.booked, totals.leads)} each={totals.costPerBookedCents} />
+          <JourneyStep label="became customers" value={hasMetaData ? totals.won : null} rate={share(totals.won, totals.booked)} each={totals.costPerWonCents} />
         </ol>
         {report.unattributedLeads ? (
           <p className="crm-ads-footnote">

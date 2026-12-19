@@ -121,14 +121,12 @@ export function BookingResults({
     ...spend.other.map((row) => `${PLATFORM_NAMES[row.platform] ?? row.platform} ${money(row.cents)}`),
   ];
   const verifiedFix =
-    funnel.verifiedMissing === "meta_not_connected"
-      ? { label: "Connect Meta Ads", onClick: onOpenConnections }
-      : funnel.verifiedMissing === "sharing_off"
-        ? { label: "Turn on booking sharing", onClick: onOpenConnections }
-        : undefined;
+    funnel.verifiedMissing === "sharing_off"
+      ? { label: "Turn on booking sharing", onClick: onOpenConnections }
+      : undefined;
   const verifiedReason =
     funnel.verifiedMissing === "meta_not_connected"
-      ? "Needs a Meta ad account connected"
+      ? "No Meta ad data yet"
       : funnel.verifiedMissing === "sharing_off"
         ? "Send bookings to Meta's Conversions API to verify them"
         : "";
@@ -138,7 +136,6 @@ export function BookingResults({
       label: "Advertising spend",
       value: spend.totalCents || metaAdsConnected || spendInRange.length ? money(spend.totalCents) : null,
       note: spendParts.length > 1 ? spendParts.join(" · ") : spendParts.length ? `${spendParts[0].split(" ")[0]} ads` : "No ad spend recorded",
-      fix: !metaAdsConnected && !spendInRange.length ? { label: "Connect Meta Ads", onClick: onOpenConnections } : undefined,
     },
     {
       label: "Website visitors",

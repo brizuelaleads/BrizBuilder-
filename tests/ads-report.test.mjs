@@ -317,10 +317,14 @@ test("the client report picks calendar weeks and months, not the header range", 
   assert.ok(css.includes("#crm-app .crm-view.crm-rpt-view > .crm-rpt-print { display: block !important; }"));
 });
 
-test("the tab covers every setup state and offers the snippet", () => {
+test("the tab is always open, covers every setup state and offers the snippet", () => {
+  // No connection and no spend still show the whole tab, never a screen in its place.
+  assert.equal(/report\.setupState === "(not_connected|no_data)"/.test(adsView), false);
   for (const copy of [
-    "Meta Ads is not connected",
-    "Connected, no spend yet",
+    "Meta Ads is not connected right now.",
+    "No Meta ad data yet",
+    "No campaigns yet",
+    "Backfilling history.",
     "Spend is arriving, but no lead can be traced to it",
     "Older spend is missing",
   ]) {
@@ -340,7 +344,8 @@ test("the tab answers one question first, then keeps every figure", () => {
   has(adsView, 'className="crm-view crm-dashboard-view crm-ads-view"');
   has(adsView, "Every $1 you spent on ads brought back");
   has(adsView, "<strong>{backPerDollar(totals.roas)}</strong>");
-  has(adsView, "<MoneyBars spentCents={totals.spendCents} earnedCents={totals.revenueCents} />");
+  has(adsView, "spentCents={hasMetaData ? totals.spendCents : null}");
+  has(adsView, "earnedCents={hasMetaData ? totals.revenueCents : null}");
   has(adsView, "{ratio(totals.roas)} return on ad spend");
   // Every step from seeing an ad to becoming a customer, with what each cost
   // and the share that moved on, so a drop-off is visible where it happens.
