@@ -312,6 +312,8 @@ export function ReportsView({
 
   const wonJobs = [...t.won].sort((a, b) => b.finalRevenueCents - a.finalRevenueCents);
   const generated = now.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  const hasBreakdown = Boolean(t.leadCount || d.count || t.ads.campaigns.length);
+  const leadPeak = Math.max(1, ...d.points.map((point) => point.leads));
   const periodTitle = `${current.label}${current.toDate ? " (so far)" : ""}`;
 
   const headline = [
@@ -889,31 +891,77 @@ export function ReportsView({
       {/* ===================== Print: a formal report ===================== */}
       <article className="crm-rpt-print" aria-hidden="true">
         <header className="crm-rpt-letterhead">
-          <strong>{organizationName}</strong>
-          <span>{demo ? "Demo · Sample data" : "Performance report"}</span>
+          <strong>
+            <i aria-hidden="true">
+              <b />
+              <b />
+              <b />
+            </i>
+            {organizationName}
+          </strong>
+          <span>{demo ? "Sample data · " : ""}Performance report</span>
         </header>
         <section className="crm-rpt-title">
-          <h1>{businessName}</h1>
-          <p>
-            {periodTitle} · compared with {previous.label}
-          </p>
-          <small>Prepared {generated}</small>
+          <div>
+            <h1>{businessName}</h1>
+            <p>{periodTitle}</p>
+          </div>
+          <span>Prepared {generated}</span>
         </section>
-
-        <section className="crm-rpt-psection">
-          <h2>Summary</h2>
-          <p className="crm-rpt-pheadline">{headline}</p>
-          {coverage.map((note) => (
-            <p key={note}>{note}</p>
-          ))}
-          <p>
-            Service prices, won revenue and invoice payments may overlap. They are shown separately. Tracked bookings require a matched Meta
-            click within seven days.
-          </p>
-        </section>
-
+        <div className="crm-rpt-highlights">
+          <div>
+            <span>New leads</span>
+            <strong>{count(t.leadCount)}</strong>
+          </div>
+          <div>
+            <span>Online bookings</span>
+            <strong>{num(d.count)}</strong>
+          </div>
+          <div>
+            <span>Revenue won</span>
+            <strong>{money(t.revenueCents)}</strong>
+          </div>
+          <div>
+            <span>{d.collected !== null ? "Collected" : "Total ad spend"}</span>
+            <strong>{money(d.collected ?? d.spend)}</strong>
+          </div>
+        </div>
+        {t.leadCount > 0 && (
+          <section className="crm-rpt-activity">
+            <h2>
+              Lead activity{" "}
+              <small>
+                {d.step === 1 ? "By day" : "Per " + d.step + " days"} · {plural(t.wonCount, "job")} won
+              </small>
+            </h2>
+            <div className="crm-rpt-plot">
+              {d.points.map((point) => (
+                <div key={+point.start}>
+                  {point.leads > 0 && <span>{point.leads}</span>}
+                  <i style={{ height: (point.leads / leadPeak) * 100 + "%" }} />
+                </div>
+              ))}
+            </div>
+            <div className="crm-rpt-dates">
+              {d.points
+                .filter(
+                  (_, index, all) => index === 0 || index === all.length - 1 || (all.length > 5 && index === Math.floor(all.length / 2)),
+                )
+                .map((point) => (
+                  <span key={+point.start}>
+                    {(point === d.points[d.points.length - 1] ? point.last : point.start).toLocaleDateString("en-US", {
+                      month: "short",
+                      day: "numeric",
+                    })}
+                  </span>
+                ))}
+            </div>
+          </section>
+        )}
         <section className="crm-rpt-psection crm-rpt-results">
-          <h2>Key results</h2>
+          <h2>
+            Period comparison <small>A dash means data is unavailable</small>
+          </h2>
           <table className="crm-rpt-ptable">
             <thead>
               <tr>
@@ -926,7 +974,7 @@ export function ReportsView({
             <tbody>
               {keyRows.map((row) => (
                 <tr key={row.label}>
-                  <td>{row.label}</td>
+                  <td>{row.label === "Ad spend" ? "Meta ad spend" : row.label}</td>
                   <td>{row.now}</td>
                   <td>{row.before}</td>
                   <td className={`is-${row.moved.tone}`}>{row.moved.text}</td>
@@ -936,157 +984,205 @@ export function ReportsView({
           </table>
         </section>
 
-        <div className="crm-rpt-pcols">
-          <section className="crm-rpt-psection">
-            <h2>Lead sources</h2>
-            {sources.length ? (
-              <table className="crm-rpt-ptable">
-                <thead>
-                  <tr>
-                    <th>Source</th>
-                    <th>Leads</th>
-                    <th>Won</th>
-                    <th>Revenue</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sources.map((s) => (
-                    <tr key={s.name}>
-                      <td>{s.name}</td>
-                      <td>{count(s.leads)}</td>
-                      <td>{count(s.won)}</td>
-                      <td>{s.revenue ? dollars(s.revenue) : "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p>No leads came in this period.</p>
+        <p className="crm-rpt-disclosure">
+          Revenue won comes from leads created in this period. Collected payments reflect paid Square invoices. Service prices, won revenue
+          and collections can overlap.
+        </p>
+        {coverage.map((note) => (
+          <p className="crm-rpt-disclosure" key={note}>
+            {note}
+          </p>
+        ))}
+
+        {hasBreakdown && (
+          <div className={includeNames && wonJobs.length ? "crm-rpt-detail crm-rpt-compact" : "crm-rpt-detail"}>
+            <header className="crm-rpt-letterhead">
+              <strong>{businessName}</strong>
+              <span>
+                {demo ? "Sample data · " : ""}
+                {current.label}
+              </span>
+            </header>
+            <h1 className="crm-rpt-detail-title">Leads &amp; bookings</h1>
+            {d.count !== null && d.count > 0 && (
+              <section className="crm-rpt-credit">
+                <strong>
+                  {num(d.tracked)} of {num(d.count)}
+                </strong>
+                <div>
+                  <b>Square bookings with a matched Meta ad click</b>
+                  <p>
+                    BrizBuilder checks the seven days before each booking.{" "}
+                    {d.meta !== null
+                      ? "Meta reported " + plural(d.meta, "booking") + " using its own attribution rules."
+                      : "Meta’s booking count is unavailable."}
+                  </p>
+                </div>
+              </section>
             )}
-          </section>
-          <section className="crm-rpt-psection">
-            <h2>Lead status today</h2>
-            {stages.length ? (
-              <table className="crm-rpt-ptable">
-                <thead>
-                  <tr>
-                    <th>Status</th>
-                    <th>Leads</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stages.map((stage) => (
-                    <tr key={stage.status}>
-                      <td>{STATUS_LABELS[stage.status] ?? stage.status}</td>
-                      <td>{count(stage.count)}</td>
+            <div className="crm-rpt-pcols">
+              <section className="crm-rpt-psection">
+                <h2>Lead sources</h2>
+                {sources.length ? (
+                  <table className="crm-rpt-ptable">
+                    <thead>
+                      <tr>
+                        <th>Source</th>
+                        <th>Leads</th>
+                        <th>Won</th>
+                        <th>Revenue</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sources.map((s) => (
+                        <tr key={s.name}>
+                          <td>
+                            {s.name}
+                            <i className="crm-rpt-mini" style={{ width: (s.leads / t.leadCount) * 100 + "%" }} />
+                          </td>
+                          <td>{count(s.leads)}</td>
+                          <td>{count(s.won)}</td>
+                          <td>{dollars(s.revenue)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <p>No leads came in this period.</p>
+                )}
+              </section>
+              <section className="crm-rpt-psection">
+                <h2>Current lead status</h2>
+                {stages.length ? (
+                  <table className="crm-rpt-ptable">
+                    <thead>
+                      <tr>
+                        <th>Status</th>
+                        <th>Leads</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stages.map((stage) => (
+                        <tr key={stage.status}>
+                          <td>
+                            {STATUS_LABELS[stage.status] ?? stage.status}
+                            <i className="crm-rpt-mini" style={{ width: (stage.count / t.leadCount) * 100 + "%" }} />
+                          </td>
+                          <td>{count(stage.count)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <p>No leads came in this period.</p>
+                )}
+              </section>
+            </div>
+
+            {hasAds && t.ads.campaigns.length ? (
+              <section className="crm-rpt-psection">
+                <h2>
+                  Meta campaigns <small>Excludes manual spend</small>
+                </h2>
+                <table className="crm-rpt-ptable">
+                  <thead>
+                    <tr>
+                      <th>Campaign</th>
+                      <th>Spend</th>
+                      <th>Leads</th>
+                      <th>Cost per lead</th>
+                      <th>Won</th>
+                      <th>Revenue</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p>No leads came in this period.</p>
+                  </thead>
+                  <tbody>
+                    {t.ads.campaigns.map((campaign) => (
+                      <tr key={campaign.campaignId}>
+                        <td>{campaign.campaignName}</td>
+                        <td>{dollars(campaign.spendCents)}</td>
+                        <td>{count(campaign.leads)}</td>
+                        <td>{costOrDash(campaign.costPerLeadCents)}</td>
+                        <td>{count(campaign.won)}</td>
+                        <td>{dollars(campaign.revenueCents)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td>Total</td>
+                      <td>{dollars(adTotals.spendCents)}</td>
+                      <td>{count(adTotals.leads)}</td>
+                      <td>{costOrDash(adTotals.costPerLeadCents)}</td>
+                      <td>{count(adTotals.won)}</td>
+                      <td>{dollars(adTotals.revenueCents)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </section>
+            ) : null}
+
+            {includeNames && wonJobs.length ? (
+              <section className="crm-rpt-psection">
+                <h2>Jobs won</h2>
+                <table className="crm-rpt-ptable crm-rpt-customers">
+                  <thead>
+                    <tr>
+                      <th>Customer</th>
+                      <th>Service</th>
+                      <th>Source</th>
+                      <th>Value</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {wonJobs.map((lead) => (
+                      <tr key={lead.id}>
+                        <td>
+                          {lead.firstName} {lead.lastName}
+                        </td>
+                        <td>{lead.serviceRequested || "—"}</td>
+                        <td>{lead.source || "—"}</td>
+                        <td>{dollars(lead.finalRevenueCents)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={3}>Total</td>
+                      <td>{dollars(t.revenueCents)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </section>
+            ) : null}
+
+            {d.services.length > 0 && (
+              <section className="crm-rpt-psection">
+                <h2>
+                  Square services <small>Confirmed bookings · service prices only</small>
+                </h2>
+                <table className="crm-rpt-ptable">
+                  <thead>
+                    <tr>
+                      <th>Service</th>
+                      <th>Bookings</th>
+                      <th>Tracked</th>
+                      <th>Service value</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {d.services.map((row) => (
+                      <tr key={row.name}>
+                        <td>{row.name}</td>
+                        <td>{row.count}</td>
+                        <td>{row.tracked}</td>
+                        <td>{money(row.priced ? row.value : null)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
             )}
-          </section>
-        </div>
-
-        {hasAds && t.ads.campaigns.length ? (
-          <section className="crm-rpt-psection">
-            <h2>Ad campaigns</h2>
-            <table className="crm-rpt-ptable">
-              <thead>
-                <tr>
-                  <th>Campaign</th>
-                  <th>Spend</th>
-                  <th>Leads</th>
-                  <th>Cost per lead</th>
-                  <th>Won</th>
-                  <th>Revenue</th>
-                </tr>
-              </thead>
-              <tbody>
-                {t.ads.campaigns.map((campaign) => (
-                  <tr key={campaign.campaignId}>
-                    <td>{campaign.campaignName}</td>
-                    <td>{dollars(campaign.spendCents)}</td>
-                    <td>{count(campaign.leads)}</td>
-                    <td>{costOrDash(campaign.costPerLeadCents)}</td>
-                    <td>{count(campaign.won)}</td>
-                    <td>{campaign.revenueCents ? dollars(campaign.revenueCents) : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td>Total</td>
-                  <td>{dollars(adTotals.spendCents)}</td>
-                  <td>{count(adTotals.leads)}</td>
-                  <td>{costOrDash(adTotals.costPerLeadCents)}</td>
-                  <td>{count(adTotals.won)}</td>
-                  <td>{dollars(adTotals.revenueCents)}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </section>
-        ) : null}
-
-        {includeNames && wonJobs.length ? (
-          <section className="crm-rpt-psection">
-            <h2>Jobs won</h2>
-            <table className="crm-rpt-ptable">
-              <thead>
-                <tr>
-                  <th>Customer</th>
-                  <th>Service</th>
-                  <th>Source</th>
-                  <th>Value</th>
-                </tr>
-              </thead>
-              <tbody>
-                {wonJobs.map((lead) => (
-                  <tr key={lead.id}>
-                    <td>
-                      {lead.firstName} {lead.lastName}
-                    </td>
-                    <td>{lead.serviceRequested || "—"}</td>
-                    <td>{lead.source || "—"}</td>
-                    <td>{dollars(lead.finalRevenueCents)}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colSpan={3}>Total</td>
-                  <td>{dollars(t.revenueCents)}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </section>
-        ) : null}
-
-        {d.services.length > 0 && (
-          <section className="crm-rpt-psection">
-            <h2>Square services</h2>
-            <table className="crm-rpt-ptable">
-              <thead>
-                <tr>
-                  <th>Service</th>
-                  <th>Bookings</th>
-                  <th>Tracked</th>
-                  <th>Service value</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.services.map((row) => (
-                  <tr key={row.name}>
-                    <td>{row.name}</td>
-                    <td>{row.count}</td>
-                    <td>{row.tracked}</td>
-                    <td>{money(row.priced ? row.value : null)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+          </div>
         )}
         {notes.trim() ? (
           <section className="crm-rpt-psection">
@@ -1097,8 +1193,7 @@ export function ReportsView({
 
         <footer className="crm-rpt-pfoot">
           <span>
-            Counts leads that came in during {periodTitle}, with their status as of {generated}. Total ad spend includes manual entries.
-            Return per dollar uses Meta spend and revenue from won leads linked to Meta campaigns.
+            Total ad spend includes manual entries. Return per dollar uses Meta spend and revenue from won leads linked to Meta campaigns.
           </span>
           <span>Prepared by {organizationName}</span>
         </footer>
