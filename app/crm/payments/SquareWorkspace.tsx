@@ -164,6 +164,7 @@ export function SquareWorkspace({
   leads: CrmLead[];
   appointments: CrmAppointment[];
 }) {
+  const [bookingsExpanded, setBookingsExpanded] = useState(false);
   const bookingsPanel = useRef<HTMLElement>(null);
   const [data, setData] = useState<SquareWorkspaceData | null>(null);
   const [error, setError] = useState("");
@@ -552,6 +553,8 @@ export function SquareWorkspace({
       {data.configured && scope.kind === "client" && ((linked && data.bookings) || data.canConnect) ? (
         <SquareBookings
           panelRef={bookingsPanel}
+          expanded={bookingsExpanded}
+          onExpand={setBookingsExpanded}
           data={data}
           clientId={scope.clientId}
           connectHref={connectHref}
@@ -571,6 +574,7 @@ export function SquareWorkspace({
         settings={() => setSettings(true)}
         bookingSettings={() => {
           if (!bookingsPanel.current) return setSettings(true);
+          setBookingsExpanded(true);
           // Wait for the activity detail dialog to release focus.
           requestAnimationFrame(() => {
             bookingsPanel.current?.focus({ preventScroll: true });

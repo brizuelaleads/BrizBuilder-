@@ -1,14 +1,15 @@
 "use client";
 
-import { useState, type CSSProperties, type Ref } from "react";
-import { CalendarCheck } from "lucide-react";
+import { useId, useState, type Ref } from "react";
+import { CalendarCheck, ChevronDown, RefreshCw } from "lucide-react";
 import type { SquareWorkspace } from "../../../db/supabase-square";
 import type { BookingLocation, BookingPreview } from "../../../lib/square-bookings";
 import { Badge, dateTime } from "../ui";
-import card from "./Payments.module.css";
 import styles from "./SquareBookings.module.css";
 
 type Props = {
+  expanded: boolean;
+  onExpand: (expanded: boolean) => void;
   panelRef: Ref<HTMLElement>;
   data: SquareWorkspace;
   clientId: string;
@@ -16,7 +17,8 @@ type Props = {
   onData: (workspace: SquareWorkspace) => void;
 };
 
-export function SquareBookings({ panelRef, data, clientId, connectHref, onData }: Props) {
+export function SquareBookings({ expanded, onExpand, panelRef, data, clientId, connectHref, onData }: Props) {
+  const detailsId = useId();
   const [locations, setLocations] = useState<BookingLocation[]>([]);
   const [locationId, setLocationId] = useState("");
   const [preview, setPreview] = useState<BookingPreview | null>(null);
@@ -64,8 +66,8 @@ export function SquareBookings({ panelRef, data, clientId, connectHref, onData }
   }
 
   return (
-    <section ref={panelRef} tabIndex={-1} className={`crm-panel ${styles.panel}`} aria-label="Square online bookings" aria-busy={busy}>
-      <header>
+    <section ref={panelRef} tabIndex={-1} className={styles.panel} aria-label="Square online bookings" aria-busy={busy}>
+      <div className={styles.heading}>
         <h3><CalendarCheck aria-hidden="true" />Square online bookings</h3>
         <div className={styles.badges}>
           {settings?.since && <Badge tone={settings.paused ? "orange" : "green"}>
@@ -74,7 +76,19 @@ export function SquareBookings({ panelRef, data, clientId, connectHref, onData }
           {data.environment !== "production" && <Badge tone="orange">Sandbox</Badge>}
           <Badge tone={settings?.metaSharing ? "green" : undefined}>{settings?.metaSharing ? "Sent to Meta" : "Meta sharing off"}</Badge>
         </div>
-      </header>
+        {settings?.since && (
+          <div className={styles.tools}>
+            <button type="button" title="Refresh counts" aria-label="Refresh counts"
+              disabled={busy} onClick={() => void run("refresh")}>
+              <RefreshCw aria-hidden="true" />
+            </button>
+            <button type="button" aria-expanded={expanded} aria-controls={detailsId}
+              onClick={() => onExpand(!expanded)}>
+              <span>Sync details</span><ChevronDown aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
       {!settings?.since ? (
         <div className={styles.setup}>
           <p>Show new online bookings in Leads and on your calendar. Square handles booking, deposits, cancellations and no-show fees.</p>
@@ -125,25 +139,15 @@ export function SquareBookings({ panelRef, data, clientId, connectHref, onData }
         </div>
       ) : (
         <>
-          <p className={card.lead}><strong>{settings.locationName}</strong>, all staff and services since {dateTime(settings.since)}</p>
-          {!settings.pricesReadable && data.canConnect && (
-            <div className={styles.callout}>
-              <div>
-                <strong>Show what each booking is worth</strong>
-                <p>Let BrizBuilder read service prices from Square. It can&apos;t change them.</p>
-              </div>
-              <a className="crm-button-primary" href={bookingHref}>Allow price access</a>
-            </div>
-          )}
           {counts ? (
-            <dl className={`${card.cells} ${card.big}`} style={{ "--cells": 5 } as CSSProperties}>
+            <dl className={styles.metrics}>
               <div><dt>Confirmed</dt><dd>{counts.confirmed}</dd></div>
               <div><dt>Canceled</dt><dd>{counts.cancelled}</dd></div>
               <div><dt>No-shows</dt><dd>{counts.missed}</dd></div>
               <div><dt>Waiting</dt><dd>{counts.pending}</dd></div>
-              <div><dt>Failed</dt><dd>{counts.failed}</dd></div>
+              <div className={counts.failed ? styles.failed : undefined}><dt>Failed</dt><dd>{counts.failed}</dd></div>
             </dl>
-          ) : <p className={card.quiet}>Booking counts are unavailable. Refresh to try again.</p>}
+          ) : <p className={styles.notes}>Booking counts are unavailable. Refresh to try again.</p>}
           {(settings.paused || settings.issue || Boolean(counts?.failed)) && (
             <div className={styles.notes}>
               {settings.paused && <p>Existing appointments stay visible. Resuming checks for changes during the pause.</p>}
@@ -151,26 +155,30 @@ export function SquareBookings({ panelRef, data, clientId, connectHref, onData }
               {Boolean(counts?.failed) && <p role="alert">Some updates failed. Check access and retry.</p>}
             </div>
           )}
-          <div className={card.foot}>
+          <div id={detailsId} hidden={!expanded} className={styles.details}>
+            <p><strong>{settings.locationName}</strong> ? All staff and services since {dateTime(settings.since)}</p>
             <p>
               {settings.lastChecked ? "Last checked " + dateTime(settings.lastChecked) + "." : "Waiting for the first check."}{" "}
-              {settings.paused ? null : "BrizBuilder checks Square about every minute, for appointments up to 6 months away. "}
-              Counts include direct bookings. Square does not tell us which ad led to a booking; Meta can, once bookings are sent to it from Connections.
+              {!settings.paused && "Square syncs about every minute for appointments up to six months ahead. "}
+              Counts include direct bookings. For ad attribution, enable Meta sharing in Connections.
             </p>
-            <div className={card.actions}>
-              <button type="button" className="crm-button-secondary" disabled={busy} onClick={() => void run("refresh")}>Refresh counts</button>
-              {data.canConnect && (
-                <>
-                  <button type="button" className="crm-button-secondary" disabled={busy}
-                    onClick={() => void run(settings.paused ? "booking_resume" : "booking_pause")}>
-                    {settings.paused ? "Resume sync" : "Pause sync"}
-                  </button>
-                  {!settings.paused && <button type="button" className="crm-button-secondary" disabled={busy}
-                    onClick={() => void run("booking_retry")}>Retry sync</button>}
-                  {settings.issue && <a className="crm-button-secondary" href={bookingHref}>Reconnect Square</a>}
-                </>
-              )}
-            </div>
+            {!settings.pricesReadable && data.canConnect && (
+              <div className={styles.access}>
+                <span>Read service prices from Square without changing them.</span>
+                <a href={bookingHref}>Allow price access</a>
+              </div>
+            )}
+            {data.canConnect && (
+              <div className={styles.row}>
+                <button type="button" className="crm-button-secondary" disabled={busy}
+                  onClick={() => void run(settings.paused ? "booking_resume" : "booking_pause")}>
+                  {settings.paused ? "Resume sync" : "Pause sync"}
+                </button>
+                {!settings.paused && <button type="button" className="crm-button-secondary" disabled={busy}
+                  onClick={() => void run("booking_retry")}>Retry sync</button>}
+                {settings.issue && <a className="crm-button-secondary" href={bookingHref}>Reconnect Square</a>}
+              </div>
+            )}
           </div>
         </>
       )}

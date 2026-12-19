@@ -1,11 +1,58 @@
-/* Setup steps and notes inside the bookings card; its frame and figures come
-   from Payments.module.css. */
-.panel { scroll-margin-top: 88px; min-width: 0; }
-:global(#crm-app) .panel > header { flex-wrap: wrap; gap: 8px 16px; height: auto; padding: 16px 24px; }
-@media (max-width: 540px) {
-  :global(#crm-app) .panel > header { padding: 14px 20px; }
+.panel {
+  container-type: inline-size;
+  scroll-margin-top: 88px;
+  min-width: 0;
+  border: 1px solid var(--crm-line);
+  border-radius: 11px;
+  background: var(--crm-card);
+  color: var(--crm-ink);
+  overflow-wrap: anywhere;
 }
-.setup { display: grid; gap: 14px; padding: 20px 24px; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.heading, .heading h3, .tools, .access { display: flex; align-items: center; gap: 8px; }
+.heading { flex-wrap: wrap; gap: 6px 14px; padding: 9px 16px; }
+.heading h3 { margin: 0; font-size: 14px; font-weight: 600; line-height: 20px; }
+.heading svg { flex: none; width: 15px; height: 15px; color: var(--crm-muted); }
+.tools { margin-left: auto; gap: 4px; }
+:global(#crm-app) .panel .tools button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 0 8px; min-width: 32px; width: auto; height: 32px; min-height: 32px;
+  font: 500 12px var(--crm-font-heading); color: var(--crm-ink);
+  border: 0; border-radius: 6px; background: transparent; box-shadow: none; cursor: pointer;
+}
+:global(#crm-app) .panel .tools button:is(:hover,[aria-expanded=true]) { background: var(--crm-subtle); }
+.tools button[aria-expanded=true] svg { transform: rotate(180deg); }
+.metrics {
+  display: grid; grid-template-columns: repeat(5,minmax(0,1fr));
+  margin: 0; padding: 11px 0; border-top: 1px solid var(--crm-line);
+}
+.metrics > div { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; padding: 0 16px; }
+.metrics > div + div { border-left: 1px solid var(--crm-line); }
+.metrics dt { font-size: 12px; line-height: 18px; color: var(--crm-muted); }
+.metrics dd { margin: 0; font-size: 16px; font-weight: 600; line-height: 20px; font-variant-numeric: tabular-nums; }
+.metrics .failed dd { color: var(--danger); }
+.details { padding: 12px 16px; border-top: 1px solid var(--crm-line); color: var(--crm-muted); font-size: 13px; line-height: 19px; }
+.details p { margin: 0 0 4px; }
+.details strong { color: var(--crm-ink); }
+.details .row, .access { margin-top: 10px; flex-wrap: wrap; }
+.access a { font-weight: 600; color: var(--crm-accent); }
+@container (max-width: 735px) {
+  .metrics > div { flex-direction: column; align-items: center; gap: 2px; padding: 0 4px; }
+  .metrics dd { order: -1; }
+}
+@container (max-width: 570px) {
+  .heading { gap: 5px; padding: 8px 12px 10px; }
+  .heading h3 { flex: 1; }
+  .badges { order: 1; width: 100%; }
+  .tools { gap: 0; }
+  .tools span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+}
+@container (max-width: 390px) {
+  .metrics { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 10px 12px; }
+  .metrics > div { flex-direction: row; gap: 5px; padding: 0; }
+  .metrics > div + div { border-left: none; }
+  .metrics dd { font-size: 14px; }
+}
+.setup { display: grid; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--crm-line); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
 .setup p { margin: 0; }
 .setup small, .notes small { font-size: 12px; line-height: 18px; color: var(--crm-muted); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
@@ -15,13 +62,6 @@
 .setup :is(a, button) { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; min-height: 38px; }
 .setup button:disabled { opacity: .55; cursor: default; }
 .preview { display: grid; justify-items: start; gap: 10px; min-width: 0; padding: 16px; background: var(--crm-canvas); border-radius: 10px; }
-.notes { display: grid; gap: 4px; padding: 12px 24px; border-top: 1px solid var(--crm-line); font-size: 13px; line-height: 20px; color: var(--crm-muted); }
+.notes { display: grid; gap: 4px; padding: 8px 16px; border-top: 1px solid var(--crm-line); font-size: 13px; line-height: 20px; color: var(--crm-muted); }
 .notes p { margin: 0; }
 .notes [role="alert"] { font-weight: 600; color: var(--crm-ink); }
-/* Needs a yes from the owner, so it stands out from the figures around it. */
-.callout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin: 16px 24px; padding: 18px; background: var(--crm-canvas); border: 2px solid var(--crm-accent); border-radius: 12px; color: var(--crm-ink); }
-.callout > div { flex: 1 1 260px; min-width: 0; }
-.callout strong { font-size: 17px; }
-.callout p { margin: 0; font-size: 15px; line-height: 24px; }
-.callout + dl { border-top: 1px solid var(--crm-line); }
-:global(#crm-app) .callout a { --btn-h: 46px; --btn-px: 22px; --btn-fs: 15px; }
