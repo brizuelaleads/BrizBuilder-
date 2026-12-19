@@ -1237,7 +1237,7 @@ export function CrmApp({
       ) : null}
 
       <main className={`crm-main crm-main-dashboard crm-main-${view}`}>
-        {data.demoData && <div style={{display:"flex",alignItems:"center",gap:10,padding:"7px 14px",background:"#e9edff",color:"#273c80",fontSize:12,borderRadius:8,marginBottom:8}}>
+        {data.demoData && <div className="crm-demo-strip" style={{display:"flex",alignItems:"center",gap:10,padding:"7px 14px",background:"#e9edff",color:"#273c80",fontSize:12,borderRadius:8,marginBottom:8}}>
           <strong>Demo</strong><span style={{flex:1}}>Simulated actions only. Refresh to reset.</span>
           <a href="/dashboard" data-exit-demo="" style={{color:"inherit",fontWeight:600}}>Exit demo</a>
         </div>}
@@ -1591,7 +1591,15 @@ export function CrmApp({
             demo={data.demoData}
             clients={filteredClients}
             metaAdInsights={data.metaAdInsights.filter((insight) => effectiveSelectedClientId === "all" || insight.clientId === effectiveSelectedClientId)}
-            appointments={filteredAppointments}
+            appointments={allBookings.filter(item => effectiveSelectedClientId === "all" || item.clientId === effectiveSelectedClientId)}
+            generatedAt={data.generatedAt}
+            websiteDays={data.websiteDays}
+            spendEntries={data.adSpendEntries}
+            sharing={data.metaBookingSharing.some(item => item.enabled && (effectiveSelectedClientId === "all" || item.clientId === effectiveSelectedClientId))}
+            squareLinked={data.squareConnections.some(item => item.status === "connected" && item.clientId && (effectiveSelectedClientId === "all" || item.clientId === effectiveSelectedClientId))}
+            canReadPayments={data.viewer.permissions.includes("payments.manage")}
+            openLead={setSelectedLeadId}
+            openPayments={() => navigate("payments")}
             phoneCalls={data.phoneCalls.filter((call) => effectiveSelectedClientId === "all" || call.clientId === effectiveSelectedClientId)}
             selectedClientId={effectiveSelectedClientId ?? "all"}
             organizationName={data.organization.name}
