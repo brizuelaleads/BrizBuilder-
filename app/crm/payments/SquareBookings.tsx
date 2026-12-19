@@ -141,7 +141,7 @@ export function SquareBookings({ data, clientId, connectHref, onData }: Props) {
               <div><dt>Failed</dt><dd>{counts.failed}</dd></div>
             </dl>
           ) : <p>Booking counts are unavailable. Refresh to try again.</p>}
-          <small>{settings.lastChecked ? "Last scheduled check " + dateTime(settings.lastChecked) : "Waiting for the first scheduled check."} Counts include direct bookings. Square does not tell us which ad led to a booking; Meta can, once bookings are sent to it from Connections.</small>
+          <small>{settings.lastChecked ? "Last checked " + dateTime(settings.lastChecked) + "." : "Waiting for the first check."} Counts include direct bookings. Square does not tell us which ad led to a booking; Meta can, once bookings are sent to it from Connections.</small>
           {settings.paused && <p>Existing appointments stay visible. Resuming checks for changes during the pause.</p>}
           {settings.issue && <p role="alert">{settings.issue}</p>}
           {Boolean(counts?.failed) && <p role="alert">Some updates failed. Check access and retry.</p>}
@@ -161,7 +161,7 @@ export function SquareBookings({ data, clientId, connectHref, onData }: Props) {
           </div>
         </>
       )}
-      {settings && !data.webhookReady && <small>Instant updates are unavailable. Scheduled checks cover a limited range of dates.</small>}
+      {settings?.since && !settings.paused && <small>BrizBuilder checks Square about every minute, for appointments up to 6 months away.</small>}
       {settings && data.environment !== "production" && <small>Sandbox appointments stay off the live calendar.</small>}
       {error && <p role="alert">{error}</p>}
       {(busy || notice) && <small role="status">{busy ? "Checking Square…" : notice}</small>}

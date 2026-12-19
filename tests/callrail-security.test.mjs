@@ -2079,7 +2079,7 @@ test("the delivery outcome constraint admits exactly the new vocabulary", () => 
 test("the schedule that drives reconciliation actually exists", () => {
   // The scheduled handler was unreachable for as long as no trigger existed:
   // callrail_sync_runs stayed empty because nothing ever called it.
-  assert.match(viteConfigSource, /triggers: \{ crons: \["\*\/15 \* \* \* \*"\] \}/);
+  assert.match(viteConfigSource, /triggers: \{ crons: \["\*\/15 \* \* \* \*", "\* \* \* \* \*"\] \}/);
   assert.match(workerSource, /async scheduled\(/);
   const scheduled = section(workerSource, "async scheduled(", "\n};");
   assert.ok(scheduled);

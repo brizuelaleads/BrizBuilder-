@@ -107,6 +107,14 @@ const worker = {
     _env: Env,
     ctx: ExecutionContext,
   ): Promise<void> {
+    // New Square bookings should show up right away, so they have a schedule of
+    // their own. Everything else stays on the 15-minute one.
+    if (controller.cron === "* * * * *") {
+      ctx.waitUntil(
+        runSquareBookingSync(true).catch(() => console.error("Square booking sync could not run.")),
+      );
+      return;
+    }
     ctx.waitUntil(
       reconcileCallRailIngestion().catch((error) => {
         // Never hand a provider/database exception to the log sink: those can
@@ -121,9 +129,6 @@ const worker = {
     // event, so they ride the same tick. Kept as a separate waitUntil so
     // neither job can delay or fail the other.
     ctx.waitUntil(runNotificationSweeps());
-    ctx.waitUntil(
-      runSquareBookingSync(true).catch(() => console.error("Square booking sync could not run.")),
-    );
     // Google profile alerts call Google twice per business, so they run once an
     // hour (the first tick of each hour) rather than on every 15-minute tick.
     if (new Date(controller.scheduledTime).getUTCMinutes() < 15) {

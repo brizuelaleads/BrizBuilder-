@@ -194,7 +194,34 @@ test("recovery scans pin the dates across pages and enqueue only eligible IDs an
   assert.equal(calls[0].searchParams.get("cursor"), "previous");
   assert.equal(calls[0].searchParams.get("start_at_min"), "2025-12-25T00:00:00.000Z");
   assert.deepEqual(writes[0].body.p_page, [{ id: "appt", version: 1 }]);
-  assert.equal(writes[1].body.booking_cursor, "next");
-  assert.equal(writes[1].body.booking_window, 0);
-  assert.equal(writes[1].body.booking_anchor, active.booking_anchor);
+  // Square kept returning more pages, so the run stops at its limit and keeps its place.
+  const saved = writes.at(-1).body;
+  assert.equal(calls.length, 14);
+  assert.equal(calls[1].searchParams.get("cursor"), "next");
+  assert.equal(saved.booking_cursor, "next");
+  assert.equal(saved.booking_window, 0);
+  assert.equal(saved.booking_anchor, active.booking_anchor);
+});
+
+test("one run reads every upcoming window and is due again on the next tick", async t => {
+  const { writes, calls } = setup(t);
+  await scanBookingWindows(token);
+  const starts = calls.map(call => call.searchParams.get("start_at_min"));
+  assert.equal(new Set(starts).size, 7);
+  const saved = writes.at(-1).body;
+  assert.equal(saved.booking_window, 0);
+  assert.equal(saved.booking_anchor, null);
+  assert.equal(saved.booking_issue, null);
+  assert.ok(Date.parse(saved.booking_next_scan) <= Date.now());
+});
+
+test("a failed check keeps its place and tries again in minutes", async t => {
+  const { writes } = setup(t, { connection: { ...active, booking_window: 3, booking_cursor: "previous" } });
+  await scanBookingWindows(async () => { throw new Error("offline"); });
+  const saved = writes.at(-1).body;
+  assert.equal(saved.booking_window, 3);
+  assert.equal(saved.booking_cursor, "previous");
+  assert.match(saved.booking_issue, /retry automatically/);
+  const wait = Date.parse(saved.booking_next_scan) - Date.now();
+  assert.ok(wait > 60000 && wait <= 120000);
 });

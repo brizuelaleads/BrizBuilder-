@@ -213,35 +213,43 @@ export async function drainBookingQueue(access: Token) {
   }));
 }
 
+// One run reads every upcoming window, then is due again on the next tick. A
+// very busy location stops at the page limit and picks up where it left off.
+const PAGES_PER_RUN = 14;
+
 async function scan(c: Row, access: Token) {
   const now = new Date().toISOString();
   const anchor = c.booking_anchor ?? now;
+  let part = Number(c.booking_window);
+  let cursor: string | null = c.booking_cursor ?? null;
   let changes: Row;
   try {
     const token = await access(c);
-    const page = await listSquareBookings(token, c.booking_location_id,
-      bookingRange(anchor, c.booking_window), c.booking_cursor);
-    const references = page.bookings.flatMap(raw => {
-      const item = normalizeBooking(raw, selection(c));
-      return item ? [{ id: item.bookingId, version: item.version }] : [];
-    });
-    if (references.length) await checked(db().rpc("queue_square_booking_page", {
-      p_connection: c.id, p_since: c.booking_since, p_page: references,
-    }));
-    const next = c.booking_window + (page.cursor ? 0 : 1);
-    const done = next >= SCAN_WINDOWS;
+    for (let read = 0; read < PAGES_PER_RUN && part < SCAN_WINDOWS; read++) {
+      const page = await listSquareBookings(token, c.booking_location_id, bookingRange(anchor, part), cursor);
+      const references = page.bookings.flatMap(raw => {
+        const item = normalizeBooking(raw, selection(c));
+        return item ? [{ id: item.bookingId, version: item.version }] : [];
+      });
+      if (references.length) await checked(db().rpc("queue_square_booking_page", {
+        p_connection: c.id, p_since: c.booking_since, p_page: references,
+      }));
+      cursor = page.cursor;
+      if (!cursor) part += 1;
+    }
+    const done = part >= SCAN_WINDOWS;
     changes = {
-      booking_anchor: done ? null : anchor, booking_window: done ? 0 : next,
-      booking_cursor: page.cursor, booking_issue: null, booking_checked_at: now,
-      booking_next_scan: new Date(Date.now() + (done ? 20 * 3600000 : 60000)).toISOString(),
+      booking_anchor: done ? null : anchor, booking_window: done ? 0 : part,
+      booking_cursor: cursor, booking_issue: null, booking_checked_at: now, booking_next_scan: now,
     };
   } catch (error) {
     const needsAccess = error instanceof SquareApiError && (error.unauthorized || error.status === 403);
     changes = {
+      booking_anchor: anchor, booking_window: part,
+      booking_cursor: error instanceof SquareApiError && error.status === 400 ? null : cursor,
       booking_issue: needsAccess ? "Check your Square appointment permissions and reconnect."
         : "The last Square check failed. BrizBuilder will retry automatically.",
-      booking_next_scan: new Date(Date.now() + 15 * 60000).toISOString(),
-      ...(error instanceof SquareApiError && error.status === 400 ? { booking_cursor: null } : {}),
+      booking_next_scan: new Date(Date.now() + (needsAccess ? 15 : 2) * 60000).toISOString(),
     };
   }
   await checked(change(c, changes).eq("booking_since", c.booking_since).eq("booking_next_scan", c.booking_next_scan));

@@ -18,7 +18,8 @@ const localBindingConfig = {
   // Drives the scheduled handler, which reconciles CallRail ingestion.
   // CallRail does not reliably retry a webhook, so without a schedule a
   // delivery that is missed or refused stays missed until somebody notices.
-  triggers: { crons: ["*/15 * * * *"] },
+  // The every-minute schedule only checks Square for new bookings.
+  triggers: { crons: ["*/15 * * * *", "* * * * *"] },
   d1_databases: d1 && d1DatabaseId
     ? [
         {
