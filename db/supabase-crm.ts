@@ -103,6 +103,7 @@ import {
   cancelMetaAdsBackfill,
   startMetaAdsBackfill,
 } from "../lib/meta-ads-backfill";
+import { readBookingTouch } from "../lib/booking-attribution";
 import {
   metaAdIdFromAttribution,
   metaAdsetIdFromAttribution,
@@ -3065,6 +3066,7 @@ function mapLead(row: AnyRecord): CrmLead {
     source: String(row.source ?? "Manual"),
     campaign: nullable(row.campaign),
     metaCampaignId: metaCampaignIdFromAttribution(row.attribution),
+    bookingTouch: readBookingTouch(row.attribution?.bookingTouch, Date.parse(row.first_contacted_at ?? row.created_at)),
     metaAdsetId: metaAdsetIdFromAttribution(row.attribution),
     metaAdId: metaAdIdFromAttribution(row.attribution),
     status: String(row.status ?? "NEW"),
@@ -4094,7 +4096,7 @@ export async function getSupabaseCrmBootstrap(
     if (bookingAccounts.length) {
       // Explicit links only. Square remains the appointment editor.
       const imported = await assertOk(query<AnyRecord>("square_booking_records",
-        "id,client_id,lead_id,contact_id,customer_name,status,starts_at,ends_at,booked_at,value_cents,meta_status")
+        "id,client_id,lead_id,contact_id,customer_name,status,starts_at,ends_at,booked_at,value_cents,value_currency,meta_status")
         .in("connection_id", bookingAccounts.map(row => row.id))
         .not("first_confirmed_at", "is", null).order("booked_at", { ascending: false })) as AnyRecord[] | null;
       for (const row of imported ?? []) {
@@ -4103,6 +4105,7 @@ export async function getSupabaseCrmBootstrap(
         squareAppointments.push({
           id: "square:" + row.id, source: "square", clientId: String(row.client_id),
           bookedAt: String(row.booked_at),
+          valueCurrency: nullable(row.value_currency),
           valueCents: row.value_cents == null ? null : Number(row.value_cents),
           metaStatus: row.meta_status ?? null,
           canViewSquareContact: isLbOwner(context.role) || context.role === "CLIENT_OWNER" || context.role === "CLIENT_MANAGER",

@@ -1,5 +1,6 @@
 "use client";
 
+import { bookingTracker } from "../../lib/booking-tracker";
 import { Search } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import type {
@@ -54,7 +55,8 @@ fetch("${endpointFor(websiteId)}", {
     email: "jane@example.com",
     service: "Free estimate",
     message: "I would like more information",
-    consent: true,
+    consent: hasMarketingConsent,
+    bookingTouch: hasMarketingConsent ? window.bbBookingTouch?.() : undefined,
     pageUrl: location.href,
     ...attribution
   })
@@ -70,6 +72,8 @@ ${endpointFor(website.id)}
 Please send these fields when available: firstName, lastName, phone, email, service, message, address, city, state, zip, campaign, and consent. A phone number or email is required.
 
 If we run Facebook or Instagram ads to this page, please also forward whatever is in the page URL: fbclid, utm_source, utm_medium, utm_campaign, utm_content, utm_term, plus pageUrl. That is what lets the ads learn which clicks turn into real customers.
+
+For booking attribution, install the booking tracker from Developer instructions on each landing page after marketing consent. Send bookingTouch from window.bbBookingTouch?.() with the website form while consent is active and call window.bbClearBookingTouch?.() on withdrawal.
 
 When it is finished, please submit one test form and let me know so I can confirm the lead appeared in my CRM. Thank you!`;
 }
@@ -203,7 +207,11 @@ export function WebsitesView({ websites, clients, leads, connections, mutate, ca
               setDniLink(result?.url ?? "");
             }}
           />
-          <details><summary>Developer instructions</summary><p>Lead-capture URL:</p><div className="crm-copy-row"><code>{endpointFor(selected.id)}</code><button onClick={() => void copyText(endpointFor(selected.id), () => markCopied("url"))}>{copied === "url" ? "Copied" : "Copy URL"}</button></div><p>Send a JSON POST request with at least a phone number or email. Supported fields: firstName, lastName, name, phone, email, service, message, address, city, state, zip, campaign, and consent. For paid traffic also send pageUrl, fbclid and any utm_ values from the landing page URL, plus eventId if the page runs a Meta Pixel.</p><pre>{captureSnippet(selected.id)}</pre><button className="crm-button-secondary" onClick={() => void copyText(captureSnippet(selected.id), () => markCopied("code"))}>{copied === "code" ? "Code copied" : "Copy example code"}</button></details>
+          <details><summary>Developer instructions</summary><p>Lead-capture URL:</p><div className="crm-copy-row"><code>{endpointFor(selected.id)}</code><button onClick={() => void copyText(endpointFor(selected.id), () => markCopied("url"))}>{copied === "url" ? "Copied" : "Copy URL"}</button></div><p>Send a JSON POST request with at least a phone number or email. Supported fields: firstName, lastName, name, phone, email, service, message, address, city, state, zip, campaign, and consent. For paid traffic also send pageUrl, fbclid and any utm_ values from the landing page URL, plus eventId if the page runs a Meta Pixel.</p><h4>Booking attribution</h4>
+            <p>Run this JavaScript on each landing page after marketing consent. It keeps the latest paid Meta click and Google visit on this site for up to 30 days. Call window.bbClearBookingTouch?.() on withdrawal and stop loading the tracker.</p>
+            <pre>{bookingTracker(selected.id)}</pre>
+            <button className="crm-button-secondary" onClick={() => void copyText(bookingTracker(selected.id), () => markCopied("tracker"))}>{copied === "tracker" ? "Copied" : "Copy booking tracker"}</button>
+            <h4>Form submission</h4><p>Replace the sample fields and set hasMarketingConsent from your consent manager.</p><pre>{captureSnippet(selected.id)}</pre><button className="crm-button-secondary" onClick={() => void copyText(captureSnippet(selected.id), () => markCopied("code"))}>{copied === "code" ? "Code copied" : "Copy example code"}</button></details>
         </section> : null}
         {section === "settings" ? <section className="crm-website-settings"><h4>Website settings</h4><p>Update the website name, address, platform, or connection.</p>{canManage ? <button className="crm-button-secondary" onClick={() => setEditing(selected)}>Edit website</button> : <p>Contact an administrator to change this website.</p>}<footer><span>Added {shortDate(selected.createdAt)}</span>{canManage ? <div className="crm-website-footer-actions">{selected.status === "connected" ? <button onClick={() => void disconnect(selected)}>Disconnect</button> : null}<button className="danger" onClick={() => void remove(selected)}>Delete website</button></div> : null}</footer></section> : null}
       </section> : null}

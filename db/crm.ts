@@ -198,6 +198,7 @@ export type CrmLead = {
    * because nothing in the interface needs them.
    */
   metaCampaignId: string | null;
+  bookingTouch?: import("../lib/booking-attribution").BookingTouch;
   /** utm_term / {{adset.id}}, when the click carried one. */
   metaAdsetId: string | null;
   /** utm_content / {{ad.id}}, when the click carried one. */
@@ -249,6 +250,7 @@ export type CrmTask = {
 export type CrmAppointment = {
   source?: "square";
   bookedAt?: string;
+  valueCurrency?: string | null;
   /** Square: the booked services' price in cents; null when not known. */
   valueCents?: number | null;
   /** Square: whether this booking was sent to Meta as a Schedule event. */

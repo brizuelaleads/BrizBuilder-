@@ -1549,6 +1549,8 @@ export function CrmApp({
         )}
         {view === "ads" && (
           <AdsView
+            attributionLeads={workspaceLeads}
+            attributionInsights={data.metaAdInsights.filter(row => effectiveSelectedClientId === "all" || row.clientId === effectiveSelectedClientId)}
             leads={filteredLeads}
             appointments={allBookings.filter((item) => effectiveSelectedClientId === "all" || item.clientId === effectiveSelectedClientId)}
             generatedAt={data.generatedAt}

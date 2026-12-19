@@ -1,3 +1,4 @@
+import { captureBookingTouch } from "../../../../lib/booking-attribution";
 import { getBackendProvider } from "../../../../db/backend";
 import { normalizeAttribution } from "../../../../lib/meta-conversions";
 import { decideMetaEligibility } from "../../../../lib/meta-eligibility";
@@ -198,6 +199,7 @@ export async function POST(request: Request, context: RouteContext) {
     // Ad click identifiers forwarded by the landing page. Unknown keys are
     // dropped, so a page can post its whole query string without risk.
     const attribution = normalizeAttribution(input);
+    const bookingTouch = captureBookingTouch(input, Date.parse(submittedAt));
     // Decided here, from the submission itself, and stored on the lead. Only a
     // validated Meta click id qualifies; a utm_source or a source label is
     // caller-controlled on this public endpoint and proves nothing. The
@@ -217,7 +219,7 @@ export async function POST(request: Request, context: RouteContext) {
       lead_score: 60,
       tags: ["website-lead"],
       consent_status: input.consent === true || input.consent === "granted" ? "granted" : "unknown",
-      attribution,
+      attribution: bookingTouch ? { ...attribution, bookingTouch } : attribution,
       meta_eligible: eligibility.eligible,
       meta_eligibility_reason: eligibility.reason,
       first_contacted_at: now,

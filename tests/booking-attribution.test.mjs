@@ -1,0 +1,78 @@
+﻿import { test } from "node:test";
+import assert from "node:assert/strict";
+import { runInNewContext } from "node:vm";
+import { attributeBookings, captureBookingTouch } from "../lib/booking-attribution.ts";
+import { bookingTracker } from "../lib/booking-tracker.ts";
+
+const day = 86400000;
+const at = Date.parse("2026-12-07T08:00:00Z");
+const iso = time => new Date(time).toISOString();
+const click = { campaign:"12345", ad:"67890", at };
+const ad = { clientId:"a", campaignId:click.campaign, adId:click.ad, date:"2026-12-07", campaignName:"Winter", adName:"Studio" };
+const lead = { id:"lead", clientId:"a", contactId:"contact", createdAt:iso(at), bookingTouch:{ click } };
+const appointment = { id:"one", source:"square", clientId:"a", contactId:"contact", status:"CONFIRMED", metaStatus:"sent" };
+const rows = (elapsed, leads=[lead], insights=[ad], patch={}) => attributeBookings(
+  [{...appointment,bookedAt:iso(at+elapsed), ...patch}], leads, insights, "a", "2026-12-01", at+30*day);
+
+test("same day and Friday bookings qualify, ten days expires, cutoff includes exactly 168 hours", () => {
+  for(const hours of [1,96,168]) assert.equal(rows(hours*3600000)[0].credit,"Tracked");
+  for(const elapsed of [7*day+1,10*day]) assert.equal(rows(elapsed)[0].credit,"Expired");
+});
+test("a view, delivery receipt, untagged lead or missing ad cannot establish credit", () => {
+  assert.equal(rows(day,[])[0].credit,"Unknown");
+  assert.equal(rows(day,[{...lead,bookingTouch:undefined,metaCampaignId:click.campaign}])[0].credit,"Unknown");
+  assert.equal(rows(day,[lead],[])[0].credit,"Unknown");
+});
+test("known organic visit does not receive credit and returning via Google keeps the original clock", () => {
+  const google = { ...lead, createdAt:iso(at+day), bookingTouch:{google:{at:at+day,organic:true}} };
+  assert.equal(rows(2*day,[google])[0].credit,"No credit");
+  const row = rows(2*day,[google,lead])[0];
+  assert.equal(row.credit,"Tracked");
+  assert.equal(row.returned,true);
+  assert.equal(row.elapsed,2*day);
+  assert.equal(rows(9*day,[google,lead])[0].credit,"Expired");
+});
+test("uses latest pre-booking click across leads and can match by explicit lead link before the report range", () => {
+  const later = {...lead,id:"later",createdAt:iso(at+6*day),bookingTouch:{click:{...click,at:at+6*day}}};
+  assert.equal(rows(10*day,[lead,later])[0].elapsed,4*day);
+  assert.equal(rows(day,[later])[0].credit,"Unknown");
+  const result = attributeBookings([{...appointment,contactId:"",leadId:"lead",bookedAt:iso(at+2*day)}],
+    [lead],[ad],"a","2026-12-09",at+3*day);
+  assert.equal(result[0].credit,"Tracked");
+});
+test("no name matching, other businesses, canceled bookings, or subsequent appointments leaking into the report", () => {
+  assert.equal(rows(day,[{...lead,clientId:"b"}])[0].credit,"Unknown");
+  assert.equal(rows(day,[lead],[{...ad,clientId:"b"}])[0].credit,"Unknown");
+  assert.equal(rows(day,[lead],[ad],{contactId:"other",leadId:lead.id})[0].credit,"Unknown");
+  for(const patch of [{clientId:"b"},{status:"CANCELED"},{source:"manual"},{bookedAt:null},{bookedAt:iso(at+31*day)}])
+    assert.deepEqual(rows(day,[lead],[ad],patch),[]);
+  const combined = attributeBookings([{...appointment,bookedAt:iso(at+day)}],[{...lead,clientId:"b"}],[ad],"all",null,at+2*day);
+  assert.equal(combined[0].credit,"Unknown");
+});
+test("capture checks consent, click ID and timestamp and discards private identifiers", () => {
+  const capture = (patch={},consent=true) => captureBookingTouch({consent,bookingTouch:{
+    click:{...click,fbclid:"abcde1234567890xyz",...patch},email:"not retained"}},at);
+  assert.deepEqual(capture(),{click});
+  for(const patch of [{fbclid:"bad"},{at:at+1},{at:at-31*day},{campaign:"forged"}]) assert.equal(capture(patch),undefined);
+  assert.equal(capture({},false),undefined);
+});
+test("browser tracker keeps the original click across reloads and Google returns, supports withdrawal and expiry", () => {
+  const storage = new Map();
+  function visit(search,time,site="one"){
+    const window = {};
+    runInNewContext(bookingTracker(site),{window,location:{search},document:{referrer:""},URL,URLSearchParams,
+      Date:{now:()=>time},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
+    return window;
+  }
+  const url="?utm_source=meta&utm_medium=paid&utm_campaign=12345&utm_content=67890&fbclid=abcdefghijklmnop";
+  assert.equal(visit(url.replace("paid","organic"),at).bbBookingTouch().click,undefined);
+  assert.equal(visit(url,at).bbBookingTouch().click.at,at);
+  assert.equal(visit(url,at+day).bbBookingTouch().click.at,at);
+  assert.equal(visit("",at+day,"two").bbBookingTouch().click,undefined);
+  const returned=visit("?utm_source=google&utm_medium=organic",at+2*day);
+  assert.equal(returned.bbBookingTouch().click.at,at);
+  assert.ok(returned.bbBookingTouch().google.organic);
+  assert.equal(visit("",at+31*day).bbBookingTouch().click,undefined);
+  returned.bbClearBookingTouch();
+  assert.equal(storage.size,0);
+});

@@ -31,6 +31,7 @@ import type {
   CrmWebsiteDay,
 } from "../../db/crm";
 import { BookingResults, SpendEditor, platformSpendNote } from "./BookingResults";
+import { Attribution } from "./Attribution";
 import { RevenueOverview } from "./RevenueOverview";
 import { buildAdsMoney } from "../../lib/ads-money";
 import { buildBookingFunnel } from "../../lib/booking-funnel";
@@ -613,6 +614,8 @@ const returnOf = (revenueCents: number, spendCents: number) =>
   revenueCents > 0 && spendCents > 0 ? revenueCents / spendCents : null;
 
 export function AdsView({
+  attributionLeads,
+  attributionInsights,
   leads,
   appointments,
   metaAdInsights,
@@ -631,6 +634,8 @@ export function AdsView({
   mutate,
   onOpenWebsites,
 }: {
+  attributionLeads?: CrmLead[];
+  attributionInsights?: CrmMetaAdInsight[];
   leads: CrmLead[];
   appointments: CrmAppointment[];
   metaAdInsights: CrmMetaAdInsight[];
@@ -649,6 +654,7 @@ export function AdsView({
   mutate?: (payload: Record<string, unknown>, success: string) => Promise<unknown>;
   onOpenWebsites?: () => void;
 }) {
+  const [attributionOpen, setAttributionOpen] = useState(false);
   const [selection, setSelection] = useState<{ clientId: string; campaignId: string } | null>(null);
   const openCampaignId = selection?.clientId === selectedClientId ? selection.campaignId : null;
   const [backfillDismissed, setBackfillDismissed] = useState(false);
@@ -908,6 +914,13 @@ export function AdsView({
     });
   const addSpend = canManage && mutate && selectedClientId !== "all";
   const resultCost = paid.byMeta ? (verified?.costPerBookingCents ?? null) : totals.costPerLeadCents;
+  if (attributionOpen) return (
+    <Attribution key={selectedClientId} appointments={appointments} leads={attributionLeads ?? leads}
+      insights={attributionInsights ?? metaAdInsights} clientId={selectedClientId}
+      start={panelRangeStart} range={panelRangeLabel} now={Math.max(openedAt, generatedAtTimestamp || 0)}
+      meta={hasMetaData ? verified?.bookings ?? null : null} back={() => setAttributionOpen(false)}
+      websites={canManage ? onOpenWebsites : undefined} parameters={URL_PARAMETERS} />
+  );
   const attributed = paid.byMeta ? (verified?.revenueCents ?? null) : hasMetaData ? totals.revenueCents : null;
   return (
     <div className={`crm-view crm-dashboard-view crm-ads-view ${layout.root}`}>
@@ -920,6 +933,7 @@ export function AdsView({
           </small>
         </h2>
         <div className={layout.controls}>
+          <button onClick={() => setAttributionOpen(true)}><Route /> Attribution</button>
           <button onClick={onOpenConnections}>
             <Settings2 />
             {connected ? "Settings" : "Connect Meta"}

@@ -54,7 +54,7 @@
 :global(#crm-app[data-theme=glass]) .root.root {--risk:#ffab93}
 .top,.toolbar,.controls,.tabs,.alert {display:flex;align-items:center;gap:8px}
 .top,.toolbar {justify-content:space-between;flex-wrap:wrap}
-.top .controls {margin-left:auto}
+.top .controls {margin-left:auto;flex-wrap:wrap;max-width:100%}
 .alert,.warning {padding:7px 16px;border-radius:7px;font-size:13px;line-height:20px;color:var(--crm-ink);background:color-mix(in srgb,#dc9120 8%,var(--paper));border:1px solid color-mix(in srgb,#dc9120 28%,var(--line))}
 .alert {flex-wrap:wrap}
 .alert button:first-of-type,.warning summary span {margin-left:auto}
