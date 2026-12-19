@@ -1,5 +1,17 @@
-.catalog, .box, .catalog label { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
-.catalog { font-size: 14px; line-height: 1.45; }
+.catalog, .body, .box, .catalog label { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.catalog { min-width: 0; font-size: 14px; line-height: 1.45; align-content: start; gap: 18px; overflow-wrap: anywhere; }
+.header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.header h2 { font-size: 25px; line-height: 1.25; letter-spacing: -.03em; margin: 0 0 4px; scroll-margin-top: 145px; outline: none; }
+.search { width: min(100%, 340px); }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); align-items: start; }
+.editor { width: min(100%, 640px); gap: 18px; }
+.editor .actions { padding-top: 14px; border-top: 1px solid var(--crm-line); }
+:global(#crm-app) .catalog button.back { justify-self: start; padding-inline: 0; color: var(--crm-muted); border: none; background: transparent; min-height: 32px; }
+:global(#crm-app) .catalog button.back:hover { color: var(--crm-ink); }
+@container (max-width: 620px) {
+  .search { width: 100%; }
+  .grid { grid-template-columns: minmax(0,1fr); }
+}
 .catalog p { color: var(--crm-muted); font-size: 13px; margin: 0; }
 .catalog p[role=status] { color: var(--crm-ink); font-weight: 600; }
 .catalog [role=alert] { color: var(--danger); }

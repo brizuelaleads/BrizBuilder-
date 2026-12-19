@@ -37,6 +37,7 @@ import { Badge, EmptyState, Modal, dateTime } from "../ui";
 import { Drawer } from "./Drawer";
 import { Activity } from "./Activity";
 import { PaymentsMoney } from "./PaymentsMoney";
+import { Services } from "./Services";
 import { SquareBookings } from "./SquareBookings";
 import styles from "./Payments.module.css";
 
@@ -164,6 +165,7 @@ export function SquareWorkspace({
   leads: CrmLead[];
   appointments: CrmAppointment[];
 }) {
+  const [servicesOpen, setServicesOpen] = useState(false);
   const [bookingsExpanded, setBookingsExpanded] = useState(false);
   const bookingsPanel = useRef<HTMLElement>(null);
   const [data, setData] = useState<SquareWorkspaceData | null>(null);
@@ -483,7 +485,7 @@ export function SquareWorkspace({
     </section>
   );
 
-  return (
+  const overview = (
     <>
       <div className={styles.bar}>
         {picker}
@@ -552,6 +554,7 @@ export function SquareWorkspace({
       />
       {data.configured && scope.kind === "client" && ((linked && data.bookings) || data.canConnect) ? (
         <SquareBookings
+          openServices={() => setServicesOpen(true)}
           panelRef={bookingsPanel}
           expanded={bookingsExpanded}
           onExpand={setBookingsExpanded}
@@ -791,6 +794,32 @@ export function SquareWorkspace({
           }}
         />
       ) : null}
+    </>
+  );
+
+  const servicesClient = servicesOpen && scope.kind === "client" && linked && data.bookings?.since
+    ? scope.clientId : null;
+
+  return (
+    <>
+      {servicesClient && (
+        <Services
+          data={data}
+          clientId={servicesClient}
+          connectHref={connectHref}
+          close={() => {
+            setServicesOpen(false);
+            requestAnimationFrame(() => {
+              bookingsPanel.current?.focus({ preventScroll: true });
+              bookingsPanel.current?.scrollIntoView({ block: "center" });
+            });
+          }}
+        />
+      )}
+      {/* Keep the activity filters and selected revenue range when returning. */}
+      <div style={{ display: servicesClient ? "none" : "contents" }}>
+        {overview}
+      </div>
     </>
   );
 }

@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import { Pencil, Search } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, Pencil, Search } from "lucide-react";
 import type { Service } from "../../../lib/square-services";
 import type { SquareWorkspace } from "../../../db/supabase-square";
-import { Drawer } from "./Drawer";
 import s from "./Services.module.css";
 
 type Variation = Service["variations"][number];
@@ -25,6 +24,7 @@ export function Services({ data, clientId, connectHref, close }: {
   connectHref: string;
   close: () => void;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
   const [items, setItems] = useState<Service[]>([]);
   const [query, setQuery] = useState({ search: "", cursor: "" });
   const [next, setNext] = useState("");
@@ -35,6 +35,11 @@ export function Services({ data, clientId, connectHref, close }: {
   const [message, setMessage] = useState("");
   const readable = data.bookings?.pricesReadable;
   const money = selection && price(selection.option);
+
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: "start" });
+  }, [selection]);
 
   useEffect(() => {
     if (!readable) return;
@@ -105,10 +110,28 @@ export function Services({ data, clientId, connectHref, close }: {
   }
 
   return (
-    <Drawer title={selection ? "Edit service" : "Square services"} onClose={() => { if (!saving) close(); }}>
-      <div className={s.catalog}>
-        <p>{data.connection?.merchantName} · {data.bookings?.locationName}
-          {data.environment !== "production" && " · Sandbox"}</p>
+    <section className={s.catalog} aria-label="Square services">
+      <button type="button" className={s.back} disabled={saving} onClick={close}>
+        <ArrowLeft size={16} aria-hidden="true" /> Back to Payments
+      </button>
+      <div className={s.header}>
+        <div>
+          <h2 ref={heading} tabIndex={-1}>{selection ? "Edit service" : "Services"}</h2>
+          <p>{["Square", data.connection?.merchantName, data.bookings?.locationName,
+            data.environment !== "production" && "Sandbox"].filter(Boolean).join(" \u00b7 ")}</p>
+        </div>
+        {readable && !selection && (
+          <form className={s.search} onSubmit={event => {
+            event.preventDefault();
+            loadPage(String(new FormData(event.currentTarget).get("search")).trim());
+          }}>
+            <input type="search" name="search" aria-label="Search services" placeholder="Search services"
+              defaultValue={query.search} maxLength={255} />
+            <button type="submit" aria-label="Search"><Search size={16} /></button>
+          </form>
+        )}
+      </div>
+      <div className={s.body}>
         {!data.canEditServices && (
           <div className={s.box}>
             <p>{!readable ? "Square catalog access is needed to view services." : "Services are read-only."}
@@ -122,7 +145,7 @@ export function Services({ data, clientId, connectHref, close }: {
         {message && <p role="status">{message}</p>}
         {error && <div role="alert">{error} <button type="button" onClick={() => loadPage(query.search)}>Reload services</button></div>}
         {selection ? (
-          <form className={s.box} onSubmit={save} aria-busy={saving}>
+          <form className={`${s.box} ${s.editor}`} onSubmit={save} aria-busy={saving}>
             <label>Service name
               <input disabled={saving} required name="name" maxLength={255} defaultValue={selection.item.name} />
             </label>
@@ -146,32 +169,26 @@ export function Services({ data, clientId, connectHref, close }: {
           </form>
         ) : readable && (
           <>
-            <form className={s.search} onSubmit={event => {
-              event.preventDefault();
-              loadPage(String(new FormData(event.currentTarget).get("search")).trim());
-            }}>
-              <input type="search" name="search" aria-label="Search services" placeholder="Search services"
-                defaultValue={query.search} maxLength={255} />
-              <button type="submit" aria-label="Search"><Search size={16} /></button>
-            </form>
-            {items.map(item => (
-              <div className={s.box} key={item.id}>
-                <strong>{item.name}</strong>
-                {item.variations.map(option => (
-                  <div className={s.option} key={option.id}>
-                    <div>{option.name || "Standard"}
-                      <p>{option.override ? "Location pricing" : price(option)?.display ?? "Variable price"}
-                        {option.minutes !== null && " · " + option.minutes + " min"}</p>
+            <div className={s.grid}>
+              {items.map(item => (
+                <div className={s.box} key={item.id}>
+                  <strong>{item.name}</strong>
+                  {item.variations.map(option => (
+                    <div className={s.option} key={option.id}>
+                      <div>{option.name || "Standard"}
+                        <p>{option.override ? "Location pricing" : price(option)?.display ?? "Variable price"}
+                          {option.minutes !== null && " · " + option.minutes + " min"}</p>
+                      </div>
+                      {data.canEditServices && <button type="button" disabled={loading}
+                        aria-label={"Edit " + item.name + " " + option.name}
+                        onClick={() => { select({ item, option }); setError(""); setMessage(""); }}>
+                        <Pencil size={14} /> Edit
+                      </button>}
                     </div>
-                    {data.canEditServices && <button type="button" disabled={loading}
-                      aria-label={"Edit " + item.name + " " + option.name}
-                      onClick={() => { select({ item, option }); setError(""); setMessage(""); }}>
-                      <Pencil size={14} /> Edit
-                    </button>}
-                  </div>
-                ))}
-              </div>
-            ))}
+                  ))}
+                </div>
+              ))}
+            </div>
             {loading ? <p role="status">Loading services…</p> : !error && (
               next ? <button type="button" onClick={() => loadPage(query.search, next)}>Load more</button>
                 : items.length === 0 && <p>{query.search ? "No matching services." : "No services at this location."}</p>
@@ -179,6 +196,6 @@ export function Services({ data, clientId, connectHref, close }: {
           </>
         )}
       </div>
-    </Drawer>
+    </section>
   );
 }
