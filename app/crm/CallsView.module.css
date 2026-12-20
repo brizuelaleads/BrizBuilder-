@@ -1,0 +1,654 @@
+﻿:global(#crm-app) .calls.calls.calls {
+  & svg {
+    width: 15px;
+    height: 15px;
+    flex: none;
+  }
+  & .summary,
+  & .panel {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  & .summary {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  & .summary > :is(button, div) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 5px 7px;
+    text-align: left;
+    align-items: center;
+    padding: 15px 18px;
+    border-radius: 0;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  & .summary > button {
+    border-right: 1px solid var(--line);
+  }
+  & .summary > button:is(:hover, [aria-pressed="true"]) {
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+    color: var(--accent);
+  }
+  & .summary > button:focus-visible {
+    outline-offset: -4px;
+  }
+  & .summary > button[aria-pressed="true"] {
+    box-shadow: inset 0 -2px var(--accent);
+  }
+  & .summary > button[data-kind="missed"] svg {
+    color: #cc4758;
+  }
+  & .summary > button[data-kind="answered"] svg {
+    color: #149777;
+  }
+  & .summary > button[data-kind="pending"] svg {
+    color: #c47914;
+  }
+  & .summary strong {
+    grid-column: 1/-1;
+    font-size: 23px;
+    letter-spacing: -0.04em;
+    color: var(--crm-ink);
+    font-weight: 580;
+    line-height: 1.15;
+  }
+  & .summary > div span {
+    grid-column: 1/-1;
+  }
+  & .summary > div strong {
+    grid-column: 1;
+  }
+  & .summary > button strong small {
+    font-size: 13px;
+    letter-spacing: 0;
+    color: var(--muted);
+  }
+  & .summary > div small {
+    display: none;
+  }
+  & .summary small {
+    color: inherit;
+    font-size: 11px;
+  }
+  & .tools {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-wrap: wrap;
+  }
+  & .tools label {
+    position: relative;
+    flex: 1 1 224px;
+    max-width: 320px;
+  }
+  & .tools label svg {
+    position: absolute;
+    left: 11px;
+    top: 11px;
+    color: var(--muted);
+  }
+  & .tools :is(input, select) {
+    width: 100%;
+    height: 37px;
+    padding: 0 10px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  & .tools input {
+    padding-left: 32px;
+    font-weight: 420;
+  }
+  & .tools select {
+    appearance: auto;
+    width: auto;
+    max-width: 155px;
+    padding: 0 6px;
+  }
+  & .tools small {
+    margin-right: auto;
+  }
+  & .tools button,
+  & .empty button {
+    color: var(--accent);
+  }
+  & table {
+    table-layout: fixed;
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 13px;
+    color: inherit;
+  }
+  & :is(td, th) {
+    padding: 0 8px;
+    text-align: left;
+    vertical-align: middle;
+  }
+  & th {
+    height: 40px;
+    background: var(--soft);
+    font-size: 12px;
+    font-weight: 560;
+    color: var(--muted);
+  }
+  & td {
+    border-top: 1px solid var(--line);
+    height: 64px;
+  }
+  & tbody tr {
+    cursor: pointer;
+  }
+  & tbody tr:is(:hover, :focus-within) {
+    background: var(--soft);
+  }
+  & .caller {
+    width: auto;
+    padding-left: 17px;
+  }
+  & .state {
+    width: 113px;
+  }
+  & .route {
+    width: 12%;
+  }
+  & .line {
+    width: 17%;
+  }
+  & .date {
+    width: 15%;
+    color: var(--muted);
+  }
+  & .length {
+    width: 80px;
+  }
+  & .actions {
+    width: 140px;
+  }
+  & :is(.caller, .actions) > div,
+  & .direction {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  & .direction {
+    color: var(--muted);
+  }
+  & .caller button:first-child {
+    text-align: left;
+    gap: 10px;
+    justify-content: flex-start;
+  }
+  & .caller button:first-child > span:first-child > span {
+    width: 34px;
+    height: 34px;
+    font-size: 12px;
+  }
+  & .identity {
+    min-width: 0;
+  }
+  & :is(.identity, .line, .state) :is(strong, small) {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  & .identity strong {
+    font-weight: 600;
+    font-size: 14px;
+  }
+  & .line strong {
+    font-weight: 510;
+  }
+  & td small {
+    margin-top: 2px;
+  }
+  & .lead {
+    color: var(--muted);
+    width: 26px;
+    height: 32px;
+    flex: none;
+  }
+  & .lead:hover {
+    color: var(--accent);
+    background: var(--soft);
+  }
+  & .state span {
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: middle;
+  }
+  & .state small {
+    font-size: 11px;
+  }
+  & .state small[data-pending="true"] {
+    color: var(--accent);
+    font-weight: 530;
+  }
+  & .actions > div {
+    justify-content: flex-end;
+    color: var(--muted);
+    padding-right: 5px;
+  }
+  & .callback {
+    height: 33px;
+    padding: 0 10px;
+    color: var(--crm-ink);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--paper);
+    font-size: 12px;
+  }
+  & .callback:hover {
+    color: var(--accent);
+    border-color: currentColor;
+  }
+  & button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  & .empty {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    gap: 9px;
+    padding: 48px 16px;
+    color: var(--muted);
+  }
+  & .empty strong {
+    color: var(--crm-ink);
+    font-size: 16px;
+  }
+  & .empty svg {
+    width: 23px;
+    height: 23px;
+  }
+  @container (max-width:1000px) {
+    & .summary > :is(button, div) {
+      padding: 14px 11px;
+    }
+    & .actions > div > svg,
+    & .callback span {
+      display: none;
+    }
+    & .actions {
+      width: 62px;
+    }
+    & .callback {
+      width: 35px;
+      height: 35px;
+    }
+
+    & .date {
+      width: 14%;
+    }
+  }
+  @container (max-width:860px) {
+    & .line {
+      display: none;
+    }
+    & .summary > div {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      grid-column: 1/-1;
+      padding: 7px 10px;
+      border-top: 1px solid var(--line);
+      font-size: 12px;
+    }
+    & .summary > div strong {
+      font-size: 13px;
+    }
+    & .summary > div small {
+      display: block;
+      border-left: 1px solid var(--line);
+      padding-left: 8px;
+      font-size: 12px;
+    }
+    & .summary > button small {
+      display: none;
+    }
+    & .summary {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    & .summary > button:last-of-type {
+      border-right: 0;
+    }
+
+    & .date {
+      width: 18%;
+    }
+    & .route {
+      width: 15%;
+    }
+    & .tools small {
+      display: none;
+    }
+    & .tools select:last-child {
+      margin-left: auto;
+    }
+  }
+  @container (max-width:710px) {
+    & .summary svg,
+    & .lead {
+      display: none;
+    }
+    & .summary > button {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 12px 9px;
+      font-size: 11px;
+    }
+    & .summary strong {
+      font-size: 20px;
+    }
+    & .tools label {
+      flex-basis: 100%;
+      max-width: none;
+    }
+    & .tools select {
+      flex: 1;
+      max-width: none;
+      width: 0;
+      font-size: 12px;
+    }
+    & .tools button {
+      order: 1;
+    }
+    & table,
+    & tbody {
+      display: block;
+    }
+    & thead {
+      display: none;
+    }
+    & tbody tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto 40px;
+      gap: 7px 9px;
+      padding: 13px;
+      align-items: center;
+    }
+    & tr + tr {
+      border-top: 1px solid var(--line);
+    }
+    & td:is(.caller, .state, .route, .actions, .date, .length) {
+      height: auto;
+      width: auto;
+      padding: 0;
+      border: none;
+    }
+    & .caller {
+      grid-area: 1/1/2/3;
+    }
+    & .state {
+      grid-area: 1/3;
+      text-align: right;
+    }
+    & .actions {
+      grid-area: 1/4;
+    }
+    & .actions > div {
+      padding: 0;
+    }
+    & .route {
+      grid-area: 2/1;
+    }
+    & .date {
+      grid-area: 2/2/3/4;
+      text-align: right;
+    }
+    & .length {
+      grid-area: 2/4;
+      text-align: right;
+    }
+    & :is(.route, .date, .length) {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    & .direction {
+      gap: 3px;
+    }
+    & .callback {
+      width: 38px;
+      height: 38px;
+    }
+  }
+  @container (max-width:480px) {
+    & .summary {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    & .summary > button {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 5px;
+      align-items: center;
+      padding: 11px;
+      font-size: 12px;
+    }
+    & .summary > button strong {
+      grid-column: 3;
+      font-size: 17px;
+    }
+    & .summary svg {
+      display: block;
+      width: 13px;
+      height: 13px;
+    }
+    & .summary > button:nth-child(even) {
+      border-right: none;
+    }
+    & .summary > button:nth-child(n + 3) {
+      border-top: 1px solid var(--line);
+    }
+    & .tools select:not(:last-child):nth-of-type(2) {
+      flex-basis: 100%;
+      order: 2;
+    }
+  }
+  @container (max-width:365px) {
+    & .caller button:first-child > span:first-child,
+    & .summary svg {
+      display: none;
+    }
+    & tbody tr {
+      padding: 12px 9px;
+      column-gap: 5px;
+    }
+  }
+}
+
+:global(#crm-app) .drawer.drawer.drawer {
+  margin: 0 0 0 auto;
+  padding: 0;
+  position: fixed;
+  inset: 0;
+  width: min(510px, 100%);
+  height: 100dvh;
+  max-height: 100dvh;
+  max-width: 100vw;
+  border: 0;
+  outline: none;
+  overscroll-behavior: contain;
+  background: var(--crm-page, #fafafb);
+  color: var(--crm-ink);
+  font: 400 14px/1.45 var(--crm-font-heading);
+  &::backdrop {
+    background: #14172852;
+    backdrop-filter: blur(2px);
+  }
+  & .body {
+    display: grid;
+    min-height: 100%;
+    align-content: start;
+    gap: 20px;
+    padding: 0 22px 28px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  & .body > header,
+  & .profile,
+  & .buttons {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  & .body > header {
+    justify-content: space-between;
+    border-bottom: 1px solid var(--crm-line);
+    padding: 16px 0;
+    font-size: 17px;
+  }
+  & button {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--crm-line);
+    padding: 0 12px;
+    height: 38px;
+    border-radius: 9px;
+    background: var(--crm-card);
+    font: 550 13px var(--crm-font-heading);
+    color: inherit;
+    cursor: pointer;
+  }
+  & button:hover {
+    filter: brightness(0.94);
+  }
+  & button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  & button svg,
+  & .direction svg {
+    width: 16px;
+    height: 16px;
+  }
+  & .body > header button {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+  }
+  & .profile > span {
+    background: #eae7ff;
+    color: #5042b5;
+    font-weight: 620;
+    font-size: 17px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    width: 50px;
+    height: 50px;
+    flex: none;
+  }
+  & .profile h2 {
+    font-weight: 610;
+    letter-spacing: -0.03em;
+    font-size: 22px;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  & .profile p {
+    margin: 0;
+    color: var(--crm-muted);
+  }
+  & .buttons {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  & .buttons .callback {
+    background: var(--crm-ink);
+    color: var(--crm-card);
+    border-color: transparent;
+  }
+  & dl {
+    margin: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    padding: 17px;
+    background: var(--crm-card);
+    border: 1px solid var(--crm-line);
+    border-radius: 13px;
+  }
+  & dt,
+  & dd small {
+    color: var(--crm-muted);
+    font-size: 12px;
+    display: block;
+  }
+  & dd {
+    font-size: 13px;
+    font-weight: 520;
+    margin: 4px 0 0;
+    overflow-wrap: anywhere;
+  }
+  & dd button {
+    padding: 0;
+    background: none;
+    text-align: left;
+    color: var(--crm-accent-ink, var(--crm-purple));
+    height: auto;
+    border: none;
+  }
+  & .direction {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  & .body > section {
+    padding: 17px;
+    margin: 0;
+    min-width: 0;
+    border-radius: 13px;
+  }
+  & :global(.crm-lead-section-heading) :is(span, p) {
+    display: none;
+  }
+  & :global(.crm-lead-section-heading) h3 {
+    font-size: 16px;
+  }
+  & :global(.crm-lead-call-meta) :is(span, strong) {
+    white-space: normal;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  & :global(.crm-lead-call-meta) div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  & :global(.crm-lead-call-summary) :is(p, strong),
+  & :global(.crm-lead-empty-tab) p {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  @media (max-width: 500px) {
+    & .body {
+      padding-inline: 14px;
+      gap: 14px;
+    }
+  }
+}
+
+:global(#crm-app[data-theme="glass"]) .drawer.drawer.drawer {
+  background: #1a1b20;
+  & .buttons .callback {
+    background: #f6f6f8;
+    color: #16161a;
+    text-shadow: none;
+  }
+  & .profile > span {
+    text-shadow: none;
+  }
+}
+:global(#crm-app[data-theme="glass"]) .calls.calls.calls .tools select option {
+  background: #1a1b20;
+  color: white;
+}

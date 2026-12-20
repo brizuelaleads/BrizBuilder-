@@ -1,66 +1,107 @@
-"use client";
+﻿"use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  CheckCircle2,
+  CheckCheck,
+  ChevronRight,
   Clock3,
+  Phone,
   PhoneCall,
   PhoneMissed,
+  PhoneIncoming,
+  Search,
+  UserRound,
   X,
 } from "lucide-react";
-import type {
-  CrmCall,
-  CrmClient,
-  CrmLead,
-  CrmPhoneNumber,
-} from "../../db/crm";
-import {
-  callNeedsFollowUp,
-  isAnsweredCall,
-  isInboundCall,
-  isMissedCall,
-} from "../../lib/call-attention";
+import type { CrmCall, CrmClient, CrmLead, CrmPhoneNumber } from "../../db/crm";
+import { callNeedsFollowUp, isAnsweredCall, isInboundCall, isMissedCall } from "../../lib/call-attention";
 import { CallTranscriptCard } from "./CallTranscriptCard";
+import { formatLeadPhone as phone, matchesPhone, humanLabel } from "./RecordCards";
+import cards from "./RecordCards.module.css";
+import s from "./CallsView.module.css";
 
-type Mutate = (
-  input: Record<string, unknown>,
-  success: string,
-) => Promise<unknown>;
-type CallFilter = "all" | "missed" | "answered" | "inbound" | "outbound";
+type Mutate = (input: Record<string, unknown>, success: string) => Promise<unknown>;
+type Filter = "all" | "missed" | "answered" | "pending";
 
-function phone(value: string | null) {
-  if (!value) return "Not available";
-  const digits = value.replace(/\D/gu, "");
-  const local = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
-  return local.length === 10
-    ? `(${local.slice(0, 3)}) ${local.slice(3, 6)}-${local.slice(6)}`
-    : value;
+function timestamp(call: CrmCall) {
+  return Date.parse(call.startedAt ?? "") || 0;
 }
-
-function when(value: string | null) {
-  if (!value) return "Unknown time";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime())
-    ? "Unknown time"
-    : parsed.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+function when(call: CrmCall, full = false) {
+  if (!timestamp(call)) return "Unknown time";
+  return new Date(timestamp(call)).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: full ? "numeric" : undefined,
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
-
 function duration(seconds: number | null) {
   if (seconds == null || seconds < 0) return "—";
-  const minutes = Math.floor(seconds / 60);
-  const remainder = seconds % 60;
-  return minutes ? `${minutes}m ${remainder}s` : `${remainder}s`;
+  return seconds >= 60 ? Math.floor(seconds / 60) + "m " + (seconds % 60) + "s" : seconds + "s";
 }
-
-function initials(value: string) {
-  return value
-    .split(/\s+/u)
-    .map((part) => part[0] ?? "")
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .map((word) => word[0])
     .join("")
     .slice(0, 2)
-    .toUpperCase() || "C";
+    .toUpperCase();
+}
+function status(call: CrmCall) {
+  return isMissedCall(call)
+    ? "Missed"
+    : isAnsweredCall(call)
+      ? "Answered"
+      : humanLabel(call.status.replaceAll("-", " ")) || "Unknown";
+}
+function Direction({ call }: { call: CrmCall }) {
+  return (
+    <span className={s.direction}>
+      {isInboundCall(call) ? (
+        <>
+          <ArrowDownLeft />
+          Inbound
+        </>
+      ) : (
+        <>
+          <ArrowUpRight />
+          Outbound
+        </>
+      )}
+    </span>
+  );
+}
+function Details({ children, close }: { children: React.ReactNode; close: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog
+      className={s.drawer}
+      ref={ref}
+      aria-label="Call details"
+      onCancel={close}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      <div className={s.body}>
+        <header>
+          <strong>Call details</strong>
+          <button type="button" aria-label="Close call details" onClick={close}>
+            <X />
+          </button>
+        </header>
+        {children}
+      </div>
+    </dialog>
+  );
 }
 
 export function CallsView({
@@ -80,152 +121,351 @@ export function CallsView({
   mutate: Mutate;
   onOpenLead: (lead: CrmLead) => void;
 }) {
-  const [filter, setFilter] = useState<CallFilter>("all");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [direction, setDirection] = useState("all");
+  const [line, setLine] = useState("");
+  const [sort, setSort] = useState("recent");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busy, setBusy] = useState<{ id: string; action: "call" | "handle" } | null>(null);
   const [error, setError] = useState("");
-
-  const ordered = useMemo(
-    () => [...calls].sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? "")),
-    [calls],
-  );
-  const missed = ordered.filter(isMissedCall);
-  const answered = ordered.filter(isAnsweredCall);
-  const needingFollowUp = missed.filter((call) => callNeedsFollowUp(call, allCalls));
-  const durations = answered
-    .map((call) => call.durationSeconds)
-    .filter((value): value is number => value != null && value >= 0);
-  const averageDuration = durations.length
-    ? Math.round(durations.reduce((sum, value) => sum + value, 0) / durations.length)
-    : null;
-  const visible = ordered.filter((call) => {
-    if (filter === "missed") return isMissedCall(call);
-    if (filter === "answered") return isAnsweredCall(call);
-    if (filter === "inbound") return isInboundCall(call);
-    if (filter === "outbound") return !isInboundCall(call);
-    return true;
+  const rows = useMemo(() => {
+    const people = new Map(leads.map((lead) => [lead.id, lead]));
+    const numbers = new Map(phoneNumbers.map((number) => [number.id, number]));
+    const businesses = new Map(clients.map((client) => [client.id, client.businessName]));
+    return calls
+      .map((call) => {
+        const lead = people.get(call.leadId ?? "");
+        const number = numbers.get(call.businessPhoneNumberId ?? "");
+        const business = businesses.get(call.clientId);
+        const name = call.customerName?.trim() || (lead && [lead.firstName, lead.lastName].join(" ").trim()) || "Unknown caller";
+        const digits = number?.phoneNumber || call.trackingPhoneNumber || call.businessPhoneNumber;
+        const label = number?.displayName || business || "Business line";
+        const key = JSON.stringify([call.clientId, number?.id || digits]);
+        return { call, name, lead, business, digits, label, key, pending: callNeedsFollowUp(call, allCalls) };
+      })
+      .sort((a, b) => timestamp(b.call) - timestamp(a.call));
+  }, [calls, allCalls, clients, leads, phoneNumbers]);
+  type Row = (typeof rows)[number];
+  const selected = rows.find((row) => row.call.id === selectedId);
+  const lines = new Map(rows.map((row) => [row.key, row.label + " · " + phone(row.digits)]));
+  const activeLine = lines.has(line) ? line : "";
+  const answered = rows.filter(({ call }) => isAnsweredCall(call));
+  const times = answered.map(({ call }) => call.durationSeconds).filter((v): v is number => v != null && v >= 0);
+  const average = times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null;
+  const rate = rows.length ? Math.round((answered.length / rows.length) * 100) : null;
+  const metrics = [
+    { key: "all", title: "All calls", count: rows.length, Icon: PhoneCall },
+    { key: "answered", title: "Answered", count: answered.length, Icon: PhoneIncoming },
+    { key: "missed", title: "Missed", count: rows.filter(({ call }) => isMissedCall(call)).length, Icon: PhoneMissed },
+    { key: "pending", title: "Needs follow-up", count: rows.filter((row) => row.pending).length, Icon: Clock3 },
+  ] as const;
+  const term = query.trim().toLowerCase();
+  const visible = rows.filter(({ call, name, business, lead, label, digits, key, pending }) => {
+    if (
+      (filter === "missed" && !isMissedCall(call)) ||
+      (filter === "answered" && !isAnsweredCall(call)) ||
+      (filter === "pending" && !pending)
+    )
+      return false;
+    if (direction !== "all" && isInboundCall(call) !== (direction === "inbound")) return false;
+    if (activeLine && key !== activeLine) return false;
+    return (
+      !term ||
+      [name, label, business, lead?.firstName, lead?.lastName, call.sourceName, call.source]
+        .join(" ")
+        .toLowerCase()
+        .includes(term) ||
+      matchesPhone(call.customerPhone, term) ||
+      matchesPhone(digits, term)
+    );
   });
-  const selected = ordered.find((call) => call.id === selectedId) ?? null;
-
-  const leadFor = (call: CrmCall) =>
-    call.leadId ? leads.find((lead) => lead.id === call.leadId) ?? null : null;
-  const customerFor = (call: CrmCall) => {
-    const lead = leadFor(call);
-    return call.customerName?.trim() ||
-      (lead ? `${lead.firstName} ${lead.lastName}`.trim() : "") ||
-      "Unknown caller";
-  };
-  const numberFor = (call: CrmCall) =>
-    phoneNumbers.find((number) => number.id === call.businessPhoneNumberId);
-
-  async function callBack(call: CrmCall) {
-    setBusyId(call.id);
-    setError("");
-    try {
-      await mutate(
-        { action: "place_outbound_call", callId: call.id },
-        `Calling ${customerFor(call)} from the number they contacted.`,
-      );
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The callback could not be started.");
-    } finally {
-      setBusyId(null);
-    }
+  if (sort === "old") visible.reverse();
+  if (sort === "long") visible.sort((a, b) => (b.call.durationSeconds ?? -1) - (a.call.durationSeconds ?? -1));
+  const filtered = !!(term || activeLine || direction !== "all" || filter !== "all");
+  function reset() {
+    setQuery("");
+    setLine("");
+    setDirection("all");
+    setFilter("all");
   }
-
-  async function markHandled(call: CrmCall) {
-    setBusyId(call.id);
+  function openLead(lead: CrmLead) {
+    setSelectedId(null);
+    onOpenLead(lead);
+  }
+  async function run({ call, name }: Row, action: "call" | "handle") {
+    if (busy) return;
+    setBusy({ id: call.id, action });
     setError("");
     try {
-      await mutate(
-        { action: "mark_call_handled", callId: call.id },
-        "Missed call marked handled.",
-      );
+      if (action === "call")
+        await mutate({ action: "place_outbound_call", callId: call.id }, "Calling " + name + " from the number they contacted.");
+      else await mutate({ action: "mark_call_handled", callId: call.id }, "Missed call marked handled.");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The call could not be updated.");
     } finally {
-      setBusyId(null);
+      setBusy(null);
     }
   }
-
+  function callback(row: Row) {
+    const starting = busy?.id === row.call.id && busy.action === "call";
+    return (
+      <button
+        className={s.callback}
+        type="button"
+        aria-label={"Call back " + row.name}
+        title={"Call back " + row.name}
+        disabled={!row.call.customerPhone || !!busy}
+        onClick={() => void run(row, "call")}
+      >
+        <Phone />
+        <span>{starting ? "Calling…" : "Call back"}</span>
+      </button>
+    );
+  }
+  const alert = error ? (
+    <p role="alert" className="crm-inline-error">
+      {error}
+    </p>
+  ) : null;
   return (
-    <div className="crm-view crm-calls-view">
-      <section className="crm-page-heading">
-        <div>
-          <p>UNIFIED PHONE HISTORY</p>
-          <h2>Calls</h2>
-          <span>Every connected business number, organized in one place.</span>
-        </div>
-        {needingFollowUp.length ? (
-          <div className="crm-calls-attention"><PhoneMissed /><strong>{needingFollowUp.length}</strong><span>need follow-up</span></div>
-        ) : null}
-      </section>
-
-      <section className="crm-call-metrics" aria-label="Call summary">
-        <article><PhoneCall /><span>Total calls</span><strong>{ordered.length}</strong><small>Selected period</small></article>
-        <article className="missed"><PhoneMissed /><span>Missed calls</span><strong>{missed.length}</strong><small>Inbound calls not answered</small></article>
-        <article><CheckCircle2 /><span>Answered calls</span><strong>{answered.length}</strong><small>{ordered.length ? `${Math.round((answered.length / ordered.length) * 100)}% answer rate${averageDuration == null ? "" : ` · ${duration(averageDuration)} average`}` : "No calls yet"}</small></article>
-        <article className={needingFollowUp.length ? "attention" : ""}><Clock3 /><span>Need follow-up</span><strong>{needingFollowUp.length}</strong><small>Missed calls not returned yet</small></article>
-      </section>
-
-      <section className="crm-calls-history">
-        <header>
-          <div><p>CALL HISTORY</p><h3>All connected numbers</h3></div>
-          <div className="crm-calls-filters" role="group" aria-label="Filter calls">
-            {(["all", "missed", "answered", "inbound", "outbound"] as CallFilter[]).map((item) => (
-              <button key={item} type="button" className={filter === item ? "active" : ""} onClick={() => setFilter(item)}>{item}</button>
-            ))}
+    <div className="crm-view crm-records">
+      <div className={cards.directory + " " + s.calls}>
+        <section className={s.summary} aria-label="Filter by call status">
+          {metrics.map(({ key, title, count, Icon }) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={filter === key}
+              data-kind={key}
+              onClick={() => setFilter(filter === key ? "all" : key)}
+            >
+              <Icon />
+              <span>{title}</span>
+              <strong>
+                {count}
+                {key === "answered" && rate != null && <small> ({rate}%)</small>}
+              </strong>
+            </button>
+          ))}
+          <div>
+            <span>Avg. duration</span>
+            <strong>{duration(average)}</strong>
+            <small>{rate != null ? rate + "% answered" : "No calls"}</small>
           </div>
-        </header>
-        {error ? <p className="crm-inline-error">{error}</p> : null}
-        {visible.length ? (
-          <div className="crm-calls-table-wrap">
-            <table className="crm-calls-table">
-              <thead><tr><th>Caller</th><th>Direction</th><th>Status</th><th>Business number</th><th>Time</th><th>Duration</th><th>Lead</th><th><span className="sr-only">Actions</span></th></tr></thead>
+        </section>
+        <div className={s.tools}>
+          <label>
+            <Search />
+            <input
+              type="search"
+              aria-label="Search calls"
+              placeholder="Search calls by name or number"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <select aria-label="Call direction" value={direction} onChange={(e) => setDirection(e.target.value)}>
+            <option value="all">All directions</option>
+            <option value="inbound">Inbound</option>
+            <option value="outbound">Outbound</option>
+          </select>
+          {lines.size > 1 && (
+            <select aria-label="Business number" value={activeLine} onChange={(e) => setLine(e.target.value)}>
+              <option value="">All numbers</option>
+              {[...lines].map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          )}
+          <small aria-live="polite">
+            {visible.length} {visible.length === 1 ? "result" : "results"}
+          </small>
+          {filtered && (
+            <button type="button" onClick={reset}>
+              Clear filters
+            </button>
+          )}
+          <select aria-label="Sort calls" value={sort} onChange={(e) => setSort(e.target.value)}>
+            <option value="recent">Newest first</option>
+            <option value="old">Oldest first</option>
+            <option value="long">Longest first</option>
+          </select>
+        </div>
+        {!selected && alert}
+
+        <div className={s.panel}>
+          {visible.length ? (
+            <table aria-label="Call history">
+              <thead>
+                <tr>
+                  <th className={s.caller}>Caller</th>
+                  <th className={s.route}>Direction</th>
+                  <th className={s.state}>Status</th>
+                  <th className={s.line}>Business number</th>
+                  <th className={s.date}>Date & time</th>
+                  <th className={s.length}>Duration</th>
+                  <th className={s.actions} aria-label="Actions" />
+                </tr>
+              </thead>
               <tbody>
-                {visible.map((call) => {
-                  const lead = leadFor(call);
-                  const businessNumber = numberFor(call);
-                  const missedAttention = callNeedsFollowUp(call, allCalls);
+                {visible.map((row) => {
+                  const { call, name, lead, label, digits, pending } = row;
+                  const show = () => setSelectedId(call.id);
                   return (
-                    <tr key={call.id} className={missedAttention ? "needs-attention" : ""}>
-                      <td><button className="crm-call-open" type="button" onClick={() => setSelectedId(call.id)}><span>{initials(customerFor(call))}</span><strong>{customerFor(call)}</strong><small>{phone(call.customerPhone)}</small></button></td>
-                      <td><span className="crm-call-direction">{isInboundCall(call) ? <ArrowDownLeft /> : <ArrowUpRight />}{isInboundCall(call) ? "Inbound" : "Outbound"}</span></td>
-                      <td><span className={`crm-call-list-status ${isMissedCall(call) ? "missed" : isAnsweredCall(call) ? "answered" : "pending"}`}>{isMissedCall(call) ? "Missed" : isAnsweredCall(call) ? "Answered" : call.status.replaceAll("-", " ")}</span></td>
-                      <td><strong>{businessNumber?.displayName ?? phone(call.trackingPhoneNumber)}</strong><small>{businessNumber ? phone(businessNumber.phoneNumber) : ""}</small></td>
-                      <td>{when(call.startedAt)}</td>
-                      <td>{duration(call.durationSeconds)}</td>
-                      <td>{lead ? <button className="crm-call-lead-link" type="button" onClick={() => onOpenLead(lead)}>{lead.firstName} {lead.lastName}</button> : "—"}</td>
-                      <td><button className="crm-call-back" type="button" disabled={!call.customerPhone || busyId === call.id} onClick={() => void callBack(call)}>{busyId === call.id ? "Starting…" : "Call back"}</button></td>
+                    <tr
+                      key={call.id}
+                      onClick={(e) => {
+                        if (!(e.target as Element).closest("button") && !window.getSelection()?.toString()) show();
+                      }}
+                    >
+                      <td className={s.caller}>
+                        <div>
+                          <button type="button" aria-label={"Open call with " + name} onClick={show}>
+                            <span className={cards.mark} data-hue={name.charCodeAt(0) % 5}>
+                              <span>{initials(name)}</span>
+                            </span>
+                            <span className={s.identity}>
+                              <strong title={name}>{name}</strong>
+                              <small>{phone(call.customerPhone)}</small>
+                            </span>
+                          </button>
+                          {lead && (
+                            <button
+                              type="button"
+                              className={s.lead}
+                              title={"Open lead for " + name}
+                              aria-label={"Open lead for " + name}
+                              onClick={() => openLead(lead)}
+                            >
+                              <UserRound />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                      <td className={s.route}>
+                        <Direction call={call} />
+                      </td>
+                      <td className={s.state}>
+                        <span
+                          className={cards.status}
+                          data-tone={isMissedCall(call) ? "red" : isAnsweredCall(call) ? "green" : "blue"}
+                        >
+                          {status(call)}
+                        </span>
+                        {isMissedCall(call) && (
+                          <small data-pending={pending}>
+                            {pending ? "Needs follow-up" : call.handledAt ? "Handled" : "Reconnected"}
+                          </small>
+                        )}
+                      </td>
+                      <td className={s.line}>
+                        <strong title={label}>{label}</strong>
+                        <small>{phone(digits)}</small>
+                      </td>
+                      <td className={s.date} title={when(call, true)}>
+                        {when(call)}
+                      </td>
+                      <td className={s.length}>{duration(call.durationSeconds)}</td>
+                      <td className={s.actions}>
+                        <div>
+                          {callback(row)}
+                          <ChevronRight />
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
-          </div>
-        ) : (
-          <div className="crm-calls-empty"><PhoneCall /><h3>No calls in this view</h3><p>Calls from connected phone numbers will appear here automatically.</p></div>
-        )}
-      </section>
-
-      {selected ? (
-        <div className="crm-call-detail-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedId(null); }}>
-          <aside className="crm-call-detail" role="dialog" aria-modal="true" aria-label="Call details">
-            <header><div><p>CALL DETAIL</p><h2>{customerFor(selected)}</h2><span>{phone(selected.customerPhone)}</span></div><button type="button" onClick={() => setSelectedId(null)} aria-label="Close call details"><X /></button></header>
-            <div className="crm-call-detail-actions"><button className="crm-button-primary" type="button" disabled={!selected.customerPhone || busyId === selected.id} onClick={() => void callBack(selected)}><PhoneCall />{busyId === selected.id ? "Starting call…" : "Call back"}</button>{callNeedsFollowUp(selected, allCalls) ? <button className="crm-button-secondary" type="button" disabled={busyId === selected.id} onClick={() => void markHandled(selected)}>Mark handled</button> : null}</div>
-            <dl className="crm-call-detail-facts">
-              <div><dt>Direction</dt><dd>{isInboundCall(selected) ? "Inbound" : "Outbound"}</dd></div>
-              <div><dt>Status</dt><dd>{isMissedCall(selected) ? "Missed" : isAnsweredCall(selected) ? "Answered" : selected.status}</dd></div>
-              <div><dt>Business number</dt><dd>{numberFor(selected)?.displayName ?? phone(selected.trackingPhoneNumber)}<small>{phone(numberFor(selected)?.phoneNumber ?? selected.trackingPhoneNumber)}</small></dd></div>
-              <div><dt>Call time</dt><dd>{when(selected.startedAt)}</dd></div>
-              <div><dt>Duration</dt><dd>{duration(selected.durationSeconds)}</dd></div>
-              <div><dt>Associated lead</dt><dd>{leadFor(selected) ? <button type="button" onClick={() => onOpenLead(leadFor(selected)!)}>{leadFor(selected)!.firstName} {leadFor(selected)!.lastName}</button> : "No lead linked"}</dd></div>
-            </dl>
-            <CallTranscriptCard call={selected} clientId={selected.clientId} customerInitials={initials(customerFor(selected))} eyebrow="Selected call" />
-          </aside>
+          ) : (
+            <div className={s.empty}>
+              <PhoneCall />
+              <strong>{filtered ? "No matching calls" : "No calls in this period"}</strong>
+              {filtered ? (
+                <button type="button" onClick={reset}>
+                  Show all calls
+                </button>
+              ) : (
+                <span>Try a longer date range or check your connected numbers.</span>
+              )}
+            </div>
+          )}
         </div>
-      ) : null}
-      <span className="sr-only">{clients.length} businesses in this workspace</span>
+      </div>
+      {selected && (
+        <Details close={() => setSelectedId(null)}>
+          <div className={s.profile}>
+            <span>{initials(selected.name)}</span>
+            <div>
+              <h2>{selected.name}</h2>
+              <p>{phone(selected.call.customerPhone)}</p>
+            </div>
+          </div>
+          <div className={s.buttons}>
+            {callback(selected)}
+            {selected.pending && (
+              <button type="button" disabled={!!busy} onClick={() => void run(selected, "handle")}>
+                <CheckCheck />
+                {busy?.action === "handle" ? "Saving…" : "Mark handled"}
+              </button>
+            )}
+          </div>
+          {alert}
+          <dl>
+            <div>
+              <dt>Direction</dt>
+              <dd>
+                <Direction call={selected.call} />
+              </dd>
+            </div>
+            <div>
+              <dt>Status</dt>
+              <dd>
+                {status(selected.call)}
+                {isMissedCall(selected.call) &&
+                  (selected.pending ? " · Needs follow-up" : selected.call.handledAt ? " · Handled" : " · Reconnected")}
+              </dd>
+            </div>
+            <div>
+              <dt>Business number</dt>
+              <dd>
+                {selected.label}
+                <small>{phone(selected.digits)}</small>
+              </dd>
+            </div>
+            <div>
+              <dt>Source</dt>
+              <dd>{selected.call.sourceName || selected.call.source || "Unknown"}</dd>
+            </div>
+            <div>
+              <dt>Business</dt>
+              <dd>{selected.business || "Unknown"}</dd>
+            </div>
+            <div>
+              <dt>Associated lead</dt>
+              <dd>
+                {selected.lead ? (
+                  <button type="button" onClick={() => selected.lead && openLead(selected.lead)}>
+                    {selected.lead.firstName} {selected.lead.lastName}
+                    <ChevronRight />
+                  </button>
+                ) : (
+                  "No lead linked"
+                )}
+              </dd>
+            </div>
+          </dl>
+          <CallTranscriptCard
+            call={selected.call}
+            clientId={selected.call.clientId}
+            customerInitials={initials(selected.name)}
+            eyebrow="Call history"
+          />
+        </Details>
+      )}
     </div>
   );
 }
