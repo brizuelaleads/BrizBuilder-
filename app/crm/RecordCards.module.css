@@ -447,6 +447,13 @@
       padding-top: 3px;
     }
   }
+  @container (min-width:611px) and (max-width:800px) {
+    & .bar[data-directory="leads"] {
+      & .search { flex-basis: 145px; }
+      & select { max-width: 20%; }
+      & > button span { display: none; }
+    }
+  }
   @container (max-width:610px) {
     & .bar {
       gap: 7px;

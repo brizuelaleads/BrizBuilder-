@@ -12,6 +12,7 @@ export function Directory({
   count,
   filters,
   download,
+  renderList,
   children,
 }: {
   name: string;
@@ -20,12 +21,13 @@ export function Directory({
   count: number;
   filters?: ReactNode;
   download?: () => void;
+  renderList?: () => ReactNode;
   children: ReactNode;
 }) {
-  const [list, setList] = useState(false);
+  const [list, setList] = useState(Boolean(renderList));
   return (
     <div className={s.directory + " crm-records"}>
-      <div className={s.bar}>
+      <div className={s.bar} data-directory={name}>
         <label className={s.search}>
           <Search aria-hidden="true" />
           <input
@@ -56,7 +58,7 @@ export function Directory({
         </div>
       </div>
       <section className={s.grid} aria-label={name} data-list={list}>
-        {children}
+        {list && renderList && count ? renderList() : children}
       </section>
     </div>
   );

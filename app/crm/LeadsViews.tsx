@@ -37,7 +37,8 @@ import type {
   CrmStage,
   CrmTask,
 } from "../../db/crm";
-import {Directory,Identity,Metrics,MoreActions,humanLabel,formatLeadPhone,matchesPhone} from "./RecordCards";
+import { Directory, Identity, Metrics, MoreActions, humanLabel, formatLeadPhone, matchesPhone } from "./RecordCards";
+import { LeadList } from "./LeadList";
 import cards from "./RecordCards.module.css";
 import { Badge, dateTime, EmptyState, money, shortDate } from "./ui";
 import { LeadEditForm } from "./LeadEditForm";
@@ -220,12 +221,13 @@ export function LeadsView({
         search={setQuery}
         count={filtered.length}
         download={exportCsv}
+        renderList={() => <LeadList leads={filtered} open={onOpenLead} remove={deleteLead} tone={statusTone} />}
         filters={
           <>
             <select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter leads by status">
               <option value="ALL">All statuses</option>
               {leadStatuses.map((item) => (
-                <option key={item}>{humanLabel(item)}</option>
+                <option key={item} value={item}>{humanLabel(item)}</option>
               ))}
             </select>
             <select value={source} onChange={(event) => setSource(event.target.value)} aria-label="Filter leads by source">
