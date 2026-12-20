@@ -245,7 +245,7 @@ test("the migration seeds valid starter stacks and is closed to the browser", as
     insert into public.organizations values ('${NAILS}');
     insert into public.clients values ('${ROOFER}', '${NAILS}');
   `);
-  await db.exec(readFileSync(new URL("../supabase/migrations/20261220010000_client_onboarding.sql", import.meta.url), "utf8"));
+  await db.exec(readFileSync(new URL("../supabase/migrations/20261220013400_client_onboarding.sql", import.meta.url), "utf8"));
   const { rows: stacks } = await db.query("select * from onboarding_stacks");
   assert.equal(stacks.length, 3);
   for (const stack of stacks) assert.deepEqual(normalizeStack(stack).steps, stack.steps.map((item) => ({ ...item })));
