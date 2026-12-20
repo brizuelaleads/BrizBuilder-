@@ -9,8 +9,8 @@
     "dev": "vinext dev",
     "build": "vinext build",
     "start": "vinext start",
-    "test": "npm run test:security && npm run test:brand && npm run test:landing && npm run build && node --test tests/crm.integration.test.mjs",
-    "test:security": "npm run test:oauth && npm run test:ai-connector && npm run test:ai-gateway && npm run test:stripe && npm run test:google-calendar && npm run test:google-profile && npm run test:theme && npm run test:team && npm run test:workspace && npm run test:client-deletion && npm run test:auth && npm run test:system-email && npm run test:meta && npm run test:meta-redaction && npm run test:meta-value && npm run test:meta-eligibility && npm run test:callrail-ids && npm run test:callrail-cleanup && npm run test:callrail-dni && npm run test:callrail-dni-page && npm run test:callrail-webhook && npm run test:callrail-reinquiry && npm run test:callrail-ingestion-state && npm run test:callrail-pagination && npm run test:callrail-calls && npm run test:callrail-transcript && npm run test:callrail-transcript-enrichment && npm run test:callrail-media && npm run test:callrail && npm run test:unified-calls && npm run test:white-label && npm run test:install && npm run test:push && npm run test:meta-ads && npm run test:ads-report && npm run test:booking-funnel && npm run test:settings && npm run test:concurrency && npm run test:square && npm run test:onboarding",
+    "test": "node --experimental-strip-types --test \"tests/*.test.mjs\"",
+    "test:security": "npm run test:oauth && npm run test:ai-connector && npm run test:ai-gateway && npm run test:stripe && npm run test:google-calendar && npm run test:google-profile && npm run test:theme && npm run test:team && npm run test:workspace && npm run test:client-deletion && npm run test:auth && npm run test:system-email && npm run test:meta && npm run test:meta-redaction && npm run test:meta-value && npm run test:meta-eligibility && npm run test:callrail-ids && npm run test:callrail-cleanup && npm run test:callrail-dni && npm run test:callrail-dni-page && npm run test:callrail-webhook && npm run test:callrail-reinquiry && npm run test:callrail-ingestion-state && npm run test:callrail-pagination && npm run test:callrail-calls && npm run test:callrail-transcript && npm run test:callrail-transcript-enrichment && npm run test:callrail-media && npm run test:callrail && npm run test:unified-calls && npm run test:white-label && npm run test:install && npm run test:push && npm run test:meta-ads && npm run test:ads-report && npm run test:booking-funnel && npm run test:settings && npm run test:concurrency && npm run test:square && npm run test:onboarding && node --test tests/google-credential-migration.test.mjs",
     "test:onboarding": "node --experimental-strip-types --test tests/onboarding.test.mjs",
     "test:oauth": "node --experimental-strip-types --test tests/ai-oauth-security.test.mjs tests/ai-connector-signin.test.mjs",
     "test:ai-connector": "node --experimental-strip-types --test tests/ai-connector-security.test.mjs tests/ai-connector-address.test.mjs",
@@ -58,7 +58,8 @@
     "test:booking-funnel": "node --experimental-strip-types --test tests/ads-money.test.mjs tests/booking-funnel.test.mjs tests/booking-attribution.test.mjs tests/square-booking-meta.test.mjs",
     "test:concurrency": "node --experimental-strip-types --test tests/production-readiness-concurrency.test.mjs",
     "test:settings": "node --experimental-strip-types --test tests/settings-security.test.mjs",
-    "test:square": "node --experimental-strip-types --test tests/square-invoicing.test.mjs tests/square-recurring.test.mjs tests/square-bookings.test.mjs tests/square-bookings-db.test.mjs tests/square-bookings-sync.test.mjs tests/square-services.test.mjs"
+    "test:square": "node --experimental-strip-types --test tests/square-invoicing.test.mjs tests/square-recurring.test.mjs tests/square-bookings.test.mjs tests/square-bookings-db.test.mjs tests/square-bookings-sync.test.mjs tests/square-services.test.mjs",
+    "pretest": "npm run build"
   },
   "dependencies": {
     "@fontsource-variable/anybody": "^5.3.0",
@@ -72,40 +73,37 @@
     "jose": "^6.2.4",
     "lucide-react": "^1.27.0",
     "motion": "^14.10.1",
-    "next": "^16.2.11",
+    "next": "16.5.3",
     "postgres": "^3.4.9",
     "qrcode.react": "^4.2.0",
-    "react": "19.2.6",
-    "react-dom": "19.2.6"
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "1.37.1",
+    "@cloudflare/vite-plugin": "1.72.3",
     "@electric-sql/pglite": "0.3.15",
     "@tailwindcss/postcss": "4.2.1",
     "@types/node": "22.19.19",
-    "@types/react": "19.2.14",
-    "@types/react-dom": "19.2.3",
-    "@vitejs/plugin-react": "6.0.2",
-    "@vitejs/plugin-rsc": "0.5.26",
-    "drizzle-kit": "0.31.10",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "@vitejs/plugin-rsc": "0.5.41",
+    "drizzle-kit": "0.31.11",
     "eslint": "9.39.4",
-    "eslint-config-next": "16.2.6",
-    "miniflare": "4.20260515.0",
-    "react-server-dom-webpack": "19.2.6",
+    "eslint-config-next": "16.5.3",
+    "miniflare": "5.20261210.1",
+    "react-server-dom-webpack": "19.3.1",
     "tailwindcss": "4.2.1",
     "typescript": "5.9.3",
-    "vinext": "0.0.50",
-    "vite": "8.0.13",
-    "wrangler": "4.92.0"
+    "vinext": "1.4.9",
+    "vite": "8.4.4",
+    "wrangler": "4.175.0"
   },
+  "type": "module",
   "overrides": {
-    "next": {
-      "postcss": "8.5.14",
-      "sharp": "0.35.0"
-    },
-    "miniflare": {
-      "sharp": "0.35.0"
+    "fflate@0.7.3": "0.7.5",
+    "@esbuild-kit/core-utils": {
+      "esbuild": "0.25.12"
     }
-  },
-  "type": "module"
+  }
 }

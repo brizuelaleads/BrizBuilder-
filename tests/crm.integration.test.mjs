@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { Miniflare } from "miniflare";
+import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
 const root = path.resolve(fileURLToPath(new URL("../", import.meta.url)));
 const adminEmail = "admin@brizbuilder.local";
@@ -224,7 +224,7 @@ test("AI Connector stores only hashed OAuth credentials and exposes bounded CRM 
 test("Phase 1 CRM authentication, tenant isolation, imports, custom data, companies, and opportunities", async () => {
   const serverRoot = path.join(root, "dist/server");
 
-  const mf = new Miniflare({
+  const mf = new Miniflare(convertV4MiniflareOptions({
     modules: collectWorkerModules(serverRoot),
     modulesRoot: serverRoot,
     compatibilityDate: "2026-05-22",
@@ -241,7 +241,7 @@ test("Phase 1 CRM authentication, tenant isolation, imports, custom data, compan
     outboundService: async () => {
       return new Response("Unexpected outbound request", { status: 502 });
     },
-  });
+  }));
 
   try {
     const protectedResource = await mf.dispatchFetch(
@@ -330,8 +330,10 @@ test("Phase 1 CRM authentication, tenant isolation, imports, custom data, compan
       redirect: "manual",
     });
     assert.equal(signedOutConnect.status, 307);
+    const signInUrl = new URL(signedOutConnect.headers.get("location"), "http://crm.test");
+    assert.equal(signInUrl.origin, "http://crm.test");
     assert.equal(
-      new URL(signedOutConnect.headers.get("location")).searchParams.get("return_to"),
+      signInUrl.searchParams.get("return_to"),
       connectPath,
       "signing in must not lose the AI app's connection request",
     );

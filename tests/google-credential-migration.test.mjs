@@ -2,12 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-// Supply a local PGlite module URL; no production connection or credentials.
-const moduleUrl = process.env.PGLITE_MODULE_URL;
-test("credential rollout preserves old readers and bridges concurrent legacy writes", {
-  skip: !moduleUrl && "Set PGLITE_MODULE_URL to a local @electric-sql/pglite module",
-}, async () => {
-  const { PGlite } = await import(moduleUrl);
+// Always exercise the migration against a disposable in-memory database.
+test("credential rollout preserves old readers and bridges concurrent legacy writes", async () => {
+  const { PGlite } = await import(process.env.PGLITE_MODULE_URL || "@electric-sql/pglite");
   const db = new PGlite();
   const org = "00000000-0000-4000-8000-000000000001";
   const client = "00000000-0000-4000-8000-000000000002";
