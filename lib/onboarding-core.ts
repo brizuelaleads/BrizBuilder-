@@ -21,6 +21,9 @@ export type StackStep = {
   title: string;
   help: string;
   optional: boolean;
+  /** A question answered by tapping. The answer keeps one choice per line. */
+  choices?: string[];
+  multiple?: boolean;
 };
 
 export type OnboardingStep = StackStep & {
@@ -87,6 +90,7 @@ export class OnboardingError extends Error {
 }
 
 export const MAX_STEPS = 40;
+export const MAX_CHOICES = 12;
 export const CONNECT_KINDS: readonly StepKind[] = ["square", "google_profile", "google_calendar"];
 export const OWNER_ONLY_KINDS: readonly StepKind[] = ["square", "google_profile"];
 
@@ -151,6 +155,12 @@ export const STEP_LIBRARY: ReadonlyArray<{
     step: { kind: "question", owner: "client", title: "", help: "", optional: false },
   },
   {
+    key: "choice",
+    label: "Multiple choice",
+    hint: "They tap one answer, or as many as they like.",
+    step: { kind: "question", owner: "client", title: "", help: "", optional: false, choices: [], multiple: false },
+  },
+  {
     key: "client_task",
     label: "To-do for the client",
     hint: "They do something and tell you it's done.",
@@ -172,6 +182,30 @@ function text(value: unknown, max: number, label: string): string {
   return trimmed;
 }
 
+/** Whether a multiple choice question still needs answers to pick from. */
+export function lacksChoices(step: Pick<StackStep, "kind" | "choices">): boolean {
+  return step.kind === "question" && step.choices !== undefined && step.choices.filter((choice) => choice.trim()).length < 2;
+}
+
+function normalizeChoices(value: unknown, title: string): string[] {
+  if (!Array.isArray(value)) throw new OnboardingError("A step is not valid.");
+  // One per line is how an answer is stored, so a choice is always one line.
+  const choices = value.map((choice) => text(choice, 80, "An answer").replace(/\s+/g, " ")).filter(Boolean);
+  const unique = [...new Set(choices)];
+  if (unique.length < 2) throw new OnboardingError(`Give "${title}" at least two answers to pick from.`);
+  if (unique.length > MAX_CHOICES) throw new OnboardingError(`"${title}" can have up to ${MAX_CHOICES} answers.`);
+  return unique;
+}
+
+/** Splits a saved answer into the choices tapped and anything typed in. */
+export function readChoices(answer: string, choices: readonly string[]) {
+  const lines = answer.split("\n").map((line) => line.trim()).filter(Boolean);
+  return {
+    picked: choices.filter((choice) => lines.includes(choice)),
+    other: lines.filter((line) => !choices.includes(line)).join(", "),
+  };
+}
+
 export function normalizeStep(value: unknown): StackStep {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new OnboardingError("A step is not valid.");
@@ -190,6 +224,9 @@ export function normalizeStep(value: unknown): StackStep {
     title,
     help: text(input.help, 1000, "Step instructions"),
     optional: input.optional === true,
+    ...(kind === "question" && input.choices !== undefined
+      ? { choices: normalizeChoices(input.choices, title), multiple: input.multiple === true }
+      : {}),
   };
 }
 
@@ -266,7 +303,7 @@ export function applyStepAction(
       if (CONNECT_KINDS.includes(step.kind))
         throw new OnboardingError("Use the Connect button for this step.");
       const answer = text(change.answer, 4000, "Your answer");
-      if (step.kind === "question" && !answer) throw new OnboardingError("Type an answer first.");
+      if (step.kind === "question" && !answer) throw new OnboardingError(step.choices ? "Pick an answer first." : "Type an answer first.");
       // Without a Business ID to add, the ad account is the only way to find them.
       if (step.kind === "meta_access" && actor.side === "client" && !actor.metaBusinessId && !answer)
         throw new OnboardingError("Enter your ad account ID first.");

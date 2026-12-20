@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import {
-  applyStepAction, beginStep, clientSteps, normalizeMetaBusinessId, normalizeStack, progress, stepStatus,
+  applyStepAction, beginStep, clientSteps, normalizeMetaBusinessId, normalizeStack, progress, readChoices, stepStatus,
 } from "../lib/onboarding-core.ts";
 import { clearReturn, returnsToOnboarding, withReturn } from "../lib/connect-return.ts";
 import { requestedSquareScopes, canReadBookings } from "../lib/square-bookings.ts";
@@ -106,6 +106,19 @@ test("stack rules reject unusable stacks and keep private steps to plain to-dos"
   assert.ok(!("surprise" in steps[0]));
   assert.equal(normalizeMetaBusinessId(" 1234 5678 90 "), "1234567890");
   assert.throws(() => normalizeMetaBusinessId("act_123"), /numbers only/);
+});
+
+test("multiple choice needs real options and reads an answer back, typed extras included", () => {
+  const ask = (choices, extra = {}) => normalizeStack({ name: "A", steps: [step("q", "question", { title: "Which?", choices, ...extra })] }).steps[0];
+  assert.deepEqual(ask([" Gel ", "Dip\npowder", "", "Gel"], { multiple: true }).choices, ["Gel", "Dip powder"]);
+  assert.equal(ask(["a", "b"], { multiple: "yes" }).multiple, false);
+  for (const bad of [[], ["one", " "], ["same", "same"]]) assert.throws(() => ask(bad), /at least two answers/);
+  assert.throws(() => ask(Array.from({ length: 13 }, (_, at) => `c${at}`)), /up to 12/);
+  assert.throws(() => ask("Gel"), /not valid/);
+  assert.ok(!("choices" in normalizeStack({ name: "A", steps: [step("q", "square", { choices: ["a", "b"] })] }).steps[0]));
+  assert.deepEqual(readChoices("Gel\nChrome, French", ["Gel", "Dip"]), { picked: ["Gel"], other: "Chrome, French" });
+  const choice = beginStep(ask(["Gel", "Dip"]));
+  assert.throws(() => applyStepAction([choice], { stepId: "q", action: "submit", answer: "" }, { side: "client", email: "c", now: "n" }), /Pick an answer/);
 });
 
 test("a client cannot skip a needed step, fake a connection, approve work or touch a private step", () => {

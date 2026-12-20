@@ -7,6 +7,7 @@ import {
   applyStepAction,
   beginStep,
   clientSteps,
+  lacksChoices,
   normalizeStack,
   type OnboardingStep,
   type StackStep,
@@ -52,6 +53,19 @@ export function StepFields({ step, onChange }: { step: StackStep; onChange: (ste
       <Field label={step.owner === "agency" ? "Notes for yourself (optional)" : "Instructions they'll see (optional)"}>
         <textarea value={step.help} rows={2} maxLength={1000} onChange={(event) => onChange({ ...step, help: event.target.value })} />
       </Field>
+      {step.choices ? (
+        <>
+          <Field label="Answers to pick from, one per line">
+            <textarea value={step.choices.join("\n")} rows={5} placeholder={"Gel manicure\nAcrylic set\nPedicure"}
+              onChange={(event) => onChange({ ...step, choices: event.target.value.split("\n") })} />
+          </Field>
+          <p className={styles.hint}>They can always add their own under &quot;Something else&quot;.</p>
+          <label className={styles.check}>
+            <input type="checkbox" checked={step.multiple === true} onChange={(event) => onChange({ ...step, multiple: event.target.checked })} />
+            <span>They can pick more than one.</span>
+          </label>
+        </>
+      ) : null}
       {step.owner === "client" ? (
         <label className={styles.check}>
           <input type="checkbox" checked={step.optional} onChange={(event) => onChange({ ...step, optional: event.target.checked })} />
@@ -64,6 +78,7 @@ export function StepFields({ step, onChange }: { step: StackStep; onChange: (ste
 
 export function kindLabel(step: StackStep) {
   if (step.kind === "task") return step.owner === "agency" ? "Your to-do" : "Client to-do";
+  if (step.choices) return "Multiple choice";
   return STEP_LIBRARY.find((item) => item.step.kind === step.kind)?.label ?? "Step";
 }
 
@@ -129,7 +144,7 @@ export function StackEditor({
       await save(draft);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The stack could not be saved.");
-      setOpenId((current) => draft.steps.find((step) => !step.title.trim())?.id ?? current);
+      setOpenId((current) => draft.steps.find((step) => !step.title.trim() || lacksChoices(step))?.id ?? current);
       setBusy(false);
     }
   }
