@@ -3,24 +3,70 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import type { CrmAuditLog, CrmCall, CrmClient, CrmCompany, CrmContact, CrmCustomFieldDefinition, CrmCustomFieldValue, CrmCustomValue, CrmFeatureFlag, CrmLead } from "../../db/crm";
-import { Mail, Phone } from "lucide-react";
+import {Directory,Identity,Metrics,formatLeadPhone,matchesPhone} from "./RecordCards";
+import cards from "./RecordCards.module.css";
+import { Mail, Phone, ArrowUpRight } from "lucide-react";
 import { CallsSection } from "./CallsSection";
 import { Badge, dateTime, EmptyState, Modal, money, shortDate } from "./ui";
 
 type Mutate = (input: Record<string, unknown>, success: string) => Promise<unknown>;
 
-export function FoundationContactsView({ contacts, clients, calls, onAddContact }: { contacts: CrmContact[]; clients: CrmClient[]; calls: CrmCall[]; onAddContact: () => void }) {
+export function FoundationContactsView({
+  contacts,
+  clients,
+  calls,
+  leads,
+  onOpenLead,
+  onAddContact,
+}: {
+  leads: CrmLead[];
+  onOpenLead: (lead: CrmLead) => void;
+  contacts: CrmContact[];
+  clients: CrmClient[];
+  calls: CrmCall[];
+  onAddContact: () => void;
+}) {
   const [query, setQuery] = useState("");
   // One person can ring about several jobs, so their calls hang off the
   // contact rather than only off whichever lead each one attached to.
   const [openContactId, setOpenContactId] = useState<string | null>(null);
-  const callsFor = (contactId: string) =>
-    calls.filter((call) => call.contactId === contactId);
-  const filtered = contacts.filter((contact) => `${contact.firstName} ${contact.lastName} ${contact.phone ?? ""} ${contact.email ?? ""}`.toLowerCase().includes(query.toLowerCase()));
+  const callsFor = (contactId: string) => calls.filter((call) => call.contactId === contactId);
+  const [consent, setConsent] = useState("all");
   const clientName = (id: string) => clients.find((client) => client.id === id)?.businessName ?? "Unknown client";
+  const counts = useMemo(() => {
+    const byContact = new Map<string, number>();
+    for (const call of calls)
+      if (call.contactId) {
+        const key = JSON.stringify([call.clientId, call.contactId]);
+        byContact.set(key, (byContact.get(key) ?? 0) + 1);
+      }
+    return byContact;
+  }, [calls]);
+  const filtered = contacts.filter((contact) => {
+    const group = ["granted", "revoked"].includes(contact.marketingConsent) ? contact.marketingConsent : "unknown";
+    return (
+      (consent === "all" || consent === group) &&
+      (matchesPhone(contact.phone, query) ||
+        [contact.firstName, contact.lastName, contact.phone, contact.email, clientName(contact.clientId), ...contact.tags]
+          .join(" ")
+          .toLowerCase()
+          .includes(query.trim().toLowerCase()))
+    );
+  });
   function exportContacts() {
     const header = ["first_name", "last_name", "phone", "email", "address", "city", "state", "zip", "tags", "marketing_consent"];
-    const rows = filtered.map((contact) => [contact.firstName, contact.lastName, contact.phone ?? "", contact.email ?? "", contact.address ?? "", contact.city ?? "", contact.state ?? "", contact.zip ?? "", contact.tags.join("; "), contact.marketingConsent]);
+    const rows = filtered.map((contact) => [
+      contact.firstName,
+      contact.lastName,
+      contact.phone ?? "",
+      contact.email ?? "",
+      contact.address ?? "",
+      contact.city ?? "",
+      contact.state ?? "",
+      contact.zip ?? "",
+      contact.tags.join("; "),
+      contact.marketingConsent,
+    ]);
     const csv = [header, ...rows].map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a");
@@ -29,40 +75,154 @@ export function FoundationContactsView({ contacts, clients, calls, onAddContact 
     anchor.click();
     URL.revokeObjectURL(url);
   }
-  return <div className="crm-view"><section className="crm-page-heading"><div><p>CONTACT DATABASE</p><h2>Contacts</h2><span>One customer record can connect to multiple opportunities, tasks, companies, and appointments.</span></div><div className="crm-heading-actions"><button className="crm-button-secondary" onClick={exportContacts} disabled={!filtered.length}>Export CSV</button></div></section><section className="crm-filterbar"><label className="crm-search"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search contacts" aria-label="Search contacts" /></label><span>{filtered.length} contacts</span></section>{filtered.length ? <section className="crm-ct-grid">{filtered.map((contact) => {
-      const contactCalls = callsFor(contact.id);
-      const open = openContactId === contact.id;
-      const consent = contact.marketingConsent === "granted" ? { label: "Marketing OK", tone: "is-on" } : contact.marketingConsent === "revoked" ? { label: "Opted out", tone: "is-off" } : { label: "Consent unknown", tone: "" };
-      return <article key={contact.id} className="crm-ct-card">
-        <header>
-          <span className="crm-ct-avatar" aria-hidden="true">{contact.firstName[0]}{contact.lastName[0]}</span>
-          <div><strong>{contact.firstName} {contact.lastName}</strong><small>{clientName(contact.clientId)}</small></div>
-          <span className={`crm-ct-consent ${consent.tone}`} title="Marketing consent"><i aria-hidden="true" />{consent.label}</span>
-        </header>
-        <ul className="crm-ct-lines">
-          <li><Phone aria-hidden="true" /><span className={contact.phone ? "" : "is-missing"}>{contact.phone ?? "No phone"}</span></li>
-          <li><Mail aria-hidden="true" /><span className={contact.email ? "" : "is-missing"}>{contact.email ?? "No email"}</span></li>
-        </ul>
-        <dl className="crm-ct-stats">
-          <div><dt>Last interaction</dt><dd>{shortDate(contact.lastInteractionAt)}</dd></div>
-          <div><dt>Lifetime value</dt><dd>{money(contact.lifetimeValueCents)}</dd></div>
-        </dl>
-        {contact.tags.length ? <div className="crm-ct-tags">{contact.tags.map((tag) => <Badge key={tag} tone="purple">{tag}</Badge>)}</div> : null}
-        <footer className={contactCalls.length ? "" : "is-empty"}>
-        <button type="button" className="crm-contact-calls-toggle" aria-expanded={open} onClick={() => setOpenContactId(open ? null : contact.id)}>
-          {contactCalls.length ? `${open ? "Hide" : "Show"} ${contactCalls.length} call${contactCalls.length === 1 ? "" : "s"}` : "No tracked calls"}
-        </button>
-        </footer>
-        {open ? createPortal(
-          <Modal eyebrow="Calls" title={`${contact.firstName} ${contact.lastName}`} onClose={() => setOpenContactId(null)}>
-            <div className="crm-ct-calls">
-              <CallsSection calls={contactCalls} clientId={contact.clientId} emptyMessage="No tracked calls from this contact yet." />
-            </div>
-          </Modal>,
-          document.getElementById("crm-app") ?? document.body,
-        ) : null}
-      </article>;
-    })}</section> : <EmptyState title="No contacts yet" description="Add a contact or import a CSV to build the customer database." action={<button className="crm-button-primary" onClick={onAddContact}>Add Contact</button>} />}</div>;
+
+  return (
+    <div className="crm-view">
+      <Directory
+        name="contacts"
+        query={query}
+        search={setQuery}
+        count={filtered.length}
+        download={exportContacts}
+        filters={
+          <select value={consent} onChange={(event) => setConsent(event.target.value)} aria-label="Filter marketing consent">
+            <option value="all">All consent</option>
+            <option value="granted">Opted in</option>
+            <option value="revoked">Opted out</option>
+            <option value="unknown">Unknown</option>
+          </select>
+        }
+      >
+        {filtered.map((contact) => {
+          const name = [contact.firstName, contact.lastName].filter(Boolean).join(" ") || "Unnamed contact";
+          const open = openContactId === contact.id;
+          const contactCalls = open ? callsFor(contact.id).filter((call) => call.clientId === contact.clientId) : [];
+          const jobs = open ? leads.filter((lead) => lead.clientId === contact.clientId && lead.contactId === contact.id) : [];
+          const count = counts.get(JSON.stringify([contact.clientId, contact.id])) ?? 0;
+          const agreed = contact.marketingConsent === "granted",
+            revoked = contact.marketingConsent === "revoked";
+          return (
+            <article key={contact.id} className={cards.card}>
+              <Identity
+                name={name}
+                subtitle={clientName(contact.clientId)}
+                status={agreed ? "Opted in" : revoked ? "Opted out" : "Unknown"}
+                tone={agreed ? "green" : revoked ? "red" : "neutral"}
+                open={() => setOpenContactId(contact.id)}
+              />
+              <div className={cards.facts}>
+                <div>
+                  <Phone />
+                  {contact.phone ? (
+                    <a href={"tel:" + contact.phone} title={contact.phone}>
+                      {formatLeadPhone(contact.phone)}
+                    </a>
+                  ) : (
+                    <span>No phone</span>
+                  )}
+                </div>
+                <div>
+                  <Mail />
+                  {contact.email ? (
+                    <a href={"mailto:" + contact.email} title={contact.email}>
+                      {contact.email}
+                    </a>
+                  ) : (
+                    <span>No email</span>
+                  )}
+                </div>
+              </div>
+              <Metrics
+                items={[
+                  ["Last interaction", contact.lastInteractionAt ? shortDate(contact.lastInteractionAt) : "None"],
+                  ["Lifetime value", money(contact.lifetimeValueCents)],
+                ]}
+              />
+              <footer>
+                <div className={cards.tags}>
+                  {contact.tags.length ? (
+                    <>
+                      <span title={contact.tags.join(", ")}>{contact.tags[0]}</span>
+                      {contact.tags.length > 1 && <small>+{contact.tags.length - 1}</small>}
+                    </>
+                  ) : (
+                    <small>{count ? "Call history" : "No tags"}</small>
+                  )}
+                </div>
+                <button className={cards.primary} onClick={() => setOpenContactId(contact.id)}>
+                  {count ? count + " " + (count === 1 ? "call" : "calls") : "View contact"} <ArrowUpRight />
+                </button>
+              </footer>
+              {open
+                ? createPortal(
+                    <Modal eyebrow={clientName(contact.clientId)} title={name} onClose={() => setOpenContactId(null)}>
+                      <div className={cards.profile}>
+                        <div className={cards.facts}>
+                          <div>
+                            <Phone />
+                            {contact.phone ? formatLeadPhone(contact.phone) : "No phone"}
+                          </div>
+                          <div>
+                            <Mail />
+                            {contact.email || "No email"}
+                          </div>
+                          <p>{[contact.address, contact.city, contact.state, contact.zip].filter(Boolean).join(", ")}</p>
+                          <p>Marketing consent · {contact.marketingConsent}</p>
+                        </div>
+                        {contact.tags.length > 0 && (
+                          <div className={cards.tags}>
+                            {contact.tags.map((tag) => (
+                              <span key={tag}>{tag}</span>
+                            ))}
+                          </div>
+                        )}
+                        {jobs.length > 0 && (
+                          <section>
+                            <h3>Linked leads</h3>
+                            {jobs.map((lead) => (
+                              <button
+                                className={cards.job}
+                                key={lead.id}
+                                onClick={() => {
+                                  setOpenContactId(null);
+                                  onOpenLead(lead);
+                                }}
+                              >
+                                {lead.serviceRequested || lead.source}
+                                <small>{lead.stageName}</small>
+                                <ArrowUpRight />
+                              </button>
+                            ))}
+                          </section>
+                        )}
+                        <section>
+                          <CallsSection calls={contactCalls}
+                            clientId={contact.clientId}
+                            emptyMessage="No tracked calls from this contact yet."
+                          />
+                        </section>
+                      </div>
+                    </Modal>,
+                    document.getElementById("crm-app") ?? document.body,
+                  )
+                : null}
+            </article>
+          );
+        })}
+        {!filtered.length && (
+          <EmptyState
+            title={contacts.length ? "No matching contacts" : "No contacts yet"}
+            description={contacts.length ? "Try another name or consent filter." : "Add a contact or import a CSV."}
+            action={
+              <button className="crm-button-primary" onClick={onAddContact}>
+                Add contact
+              </button>
+            }
+          />
+        )}
+      </Directory>
+    </div>
+  );
 }
 
 function CompanyCard({ company, clientName, contacts, mutate }: { company: CrmCompany; clientName: string; contacts: CrmContact[]; mutate: Mutate }) {

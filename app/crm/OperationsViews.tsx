@@ -10,10 +10,12 @@ import type {
   CrmTask,
   CrmTeamMember,
 } from "../../db/crm";
-import { ChevronLeft, ChevronRight, Clock3, Globe, MapPin, Pencil, Settings2, Trash2, UserRound, X } from "lucide-react";
+import { ArrowUpRight, ShieldCheck, ChevronLeft, ChevronRight, Clock3, Globe, MapPin, Pencil, Settings2, Trash2, UserRound, X } from "lucide-react";
 import type { TenantBranding } from "../../db/branding";
 import { SquareBookingContact } from "./SquareBookingContact";
-import { Badge, BusinessMark, dateTime, EmptyState, Field, getFormValue, localDateTimeInputValue, Modal, money, shortDate } from "./ui";
+import {Directory,Identity,Metrics,MoreActions,humanLabel} from "./RecordCards";
+import cards from "./RecordCards.module.css";
+import { Badge, dateTime, EmptyState, Field, getFormValue, localDateTimeInputValue, Modal, money, shortDate } from "./ui";
 
 type Mutate = (input: Record<string, unknown>, success: string) => Promise<unknown>;
 
@@ -888,7 +890,37 @@ function CalendarEventPopover({
   );
 }
 
-export function ClientsView({ clients, leads, onDeleted, mutate, canDelete, adminEmail, branding = [], onEdit }: { clients: CrmClient[]; leads: CrmLead[]; onDeleted: () => void; mutate: Mutate; canDelete: boolean; adminEmail: string; branding?: TenantBranding[]; /** Opens the business in Settings; passed only to roles that can edit businesses. */ onEdit?: (clientId: string) => void }) {
+export function ClientsView({
+  clients,
+  leads,
+  onOpen,
+  onDeleted,
+  mutate,
+  canDelete,
+  adminEmail,
+  branding = [],
+  onEdit,
+}: {
+  clients: CrmClient[];
+  leads: CrmLead[];
+  onOpen: (id: string) => void;
+  onDeleted: () => void;
+  mutate: Mutate;
+  canDelete: boolean;
+  adminEmail: string;
+  branding?: TenantBranding[];
+  /** Opens the business in Settings; passed only to roles that can edit businesses. */ onEdit?: (clientId: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("");
+  const visible = clients.filter(
+    (c) =>
+      (!status || c.status === status) &&
+      [c.businessName, c.industry, c.city, c.state, c.website, c.assignedAccountManager, ...c.serviceAreas]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  );
   const [deleteTarget, setDeleteTarget] = useState<CrmClient | null>(null);
   const [deleteEmail, setDeleteEmail] = useState("");
   const [deletePassword, setDeletePassword] = useState("");
@@ -922,48 +954,147 @@ export function ClientsView({ clients, leads, onDeleted, mutate, canDelete, admi
     }
   }
 
-  return <div className="crm-view">
-    <section className="crm-page-heading"><div><p>AGENCY · SUB-ACCOUNTS</p><h2>Agency</h2><span>Manage every sub-account under this agency: business profiles, budgets, service areas, and ownership.</span></div></section>
-    <section className="crm-biz-grid">{clients.map((client) => {
-      const clientLeads = leads.filter((lead) => lead.clientId === client.id);
-      const revenue = clientLeads.reduce((sum, lead) => sum + lead.finalRevenueCents, 0);
-      const logoUrl = branding.find((entry) => entry.clientId === client.id)?.logoUrl ?? null;
-      const place = [client.city, client.state].map((part) => part?.trim()).filter(Boolean).join(", ");
-      const about = [client.industry, place].filter(Boolean).join(" · ");
-      const site = client.website?.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+$/, "") ?? "";
-      const areas = client.serviceAreas.slice(0, 3).join(", ") + (client.serviceAreas.length > 3 ? ` +${client.serviceAreas.length - 3} more` : "");
-      return <article key={client.id} className="crm-panel crm-biz-card">
-        <header>
-          <BusinessMark name={client.businessName} logoUrl={logoUrl} className="crm-biz-logo" />
-          <div><strong>{client.businessName}</strong>{about ? <small>{about}</small> : null}</div>
-          <span className={`crm-biz-status is-${client.status === "active" ? "on" : "off"}`}><i aria-hidden="true" />{client.status === "active" ? "Active" : client.status}</span>
-        </header>
-        <dl className="crm-biz-stats">
-          <div><dt>Leads</dt><dd>{clientLeads.length.toLocaleString()}</dd></div>
-          <div><dt>Revenue</dt><dd>{money(revenue)}</dd></div>
-          <div><dt>Ad budget</dt><dd>{client.monthlyAdBudgetCents ? money(client.monthlyAdBudgetCents) : "—"}</dd></div>
-        </dl>
-        <ul className="crm-biz-facts">
-          <li><UserRound aria-hidden="true" /><span>{client.assignedAccountManager?.trim() || "No account manager"}</span></li>
-          <li><MapPin aria-hidden="true" /><span>{areas || "No service areas"}</span></li>
-          <li><Globe aria-hidden="true" /><span>{site || "No website"}</span></li>
-        </ul>
-        <footer><span>Created {shortDate(client.createdAt)}</span><div className="crm-biz-actions">{onEdit ? <button type="button" className="crm-biz-edit" onClick={() => onEdit(client.id)}><Settings2 aria-hidden="true" />Settings</button> : null}{canDelete ? <button className="danger" onClick={() => setDeleteTarget(client)}>Delete</button> : null}</div></footer>
-      </article>;
-    })}</section>
-    {deleteTarget ? <Modal title={`Delete ${deleteTarget.businessName}?`} eyebrow="ADMIN CONFIRMATION" onClose={closeDeleteDialog}>
-      <form className="crm-form crm-delete-client-form" onSubmit={(event) => void deleteClient(event)}>
-        <p className="crm-delete-warning">This permanently deletes the sub-account and all of its CRM data. This cannot be undone.</p>
-        <label className="crm-field-span"><span>Your administrator email</span><input type="email" value={deleteEmail} onChange={(event) => setDeleteEmail(event.target.value)} autoComplete="email" placeholder={adminEmail} required /></label>
-        <label className="crm-field-span"><span>Your current password</span><input type="password" value={deletePassword} onChange={(event) => setDeletePassword(event.target.value)} autoComplete="current-password" required /></label>
-        {deleteError ? <p className="crm-delete-error" role="alert">{deleteError}</p> : null}
-        <footer><button type="button" onClick={closeDeleteDialog}>Cancel</button><button type="submit" className="crm-button-danger" disabled={!deleteEmail.trim() || !deletePassword}>Permanently delete</button></footer>
-      </form>
-    </Modal> : null}
-  </div>;
+  return (
+    <div className="crm-view">
+      <Directory
+        name="sub-accounts"
+        query={query}
+        search={setQuery}
+        count={visible.length}
+        filters={
+          <select aria-label="Filter sub-accounts by status" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">All statuses</option>
+            {Array.from(new Set(clients.map((c) => c.status))).map((v) => (
+              <option key={v} value={v}>
+                {humanLabel(v)}
+              </option>
+            ))}
+          </select>
+        }
+      >
+        {visible.map((client) => {
+          const clientLeads = leads.filter((lead) => lead.clientId === client.id);
+          const revenue = clientLeads.reduce((sum, lead) => sum + lead.finalRevenueCents, 0);
+          const logoUrl = branding.find((entry) => entry.clientId === client.id)?.logoUrl ?? null;
+          const place = [client.city, client.state]
+            .map((part) => part?.trim())
+            .filter(Boolean)
+            .join(", ");
+          const about = [client.industry, place].filter(Boolean).join(" · ");
+          const site =
+            client.website
+              ?.trim()
+              .replace(/^https?:\/\//i, "")
+              .replace(/^www\./i, "")
+              .replace(/\/+$/, "") ?? "";
+          const areas =
+            client.serviceAreas.slice(0, 3).join(", ") + (client.serviceAreas.length > 3 ? ` +${client.serviceAreas.length - 3} more` : "");
+          return (
+            <article key={client.id} className={cards.card}>
+              <Identity
+                name={client.businessName}
+                logo={logoUrl}
+                subtitle={about || "Sub-account"}
+                tone={client.status === "active" ? "green" : "neutral"}
+                status={humanLabel(client.status)}
+                open={() => onOpen(client.id)}
+              />
+              <div className={cards.facts}>
+                <div>
+                  <UserRound />
+                  <span>{client.assignedAccountManager?.trim() || "No account manager"}</span>
+                </div>
+                <div>
+                  <MapPin />
+                  <span title={client.serviceAreas.join(", ")}>{areas || "No service areas"}</span>
+                </div>
+                <div>
+                  <Globe />
+                  <span title={site}>{site || "No website"}</span>
+                </div>
+              </div>
+              <Metrics
+                items={[
+                  ["Leads", clientLeads.length.toLocaleString()],
+                  ["Revenue", money(revenue)],
+                  ["Ad budget", client.monthlyAdBudgetCents ? money(client.monthlyAdBudgetCents) : "—"],
+                ]}
+              />
+              <footer>
+                <small>Since {shortDate(client.createdAt)}</small>
+                <button className={cards.primary} onClick={() => onOpen(client.id)}>
+                  Open account <ArrowUpRight />
+                </button>
+                {(canDelete || onEdit) && (
+                  <MoreActions name={client.businessName}>
+                    {onEdit ? <button type="button" className="crm-biz-edit" onClick={() => onEdit(client.id)}><Settings2 aria-hidden="true" />Settings</button> : null}
+            {canDelete ? <button className="danger" onClick={() => setDeleteTarget(client)}><Trash2/>Delete</button> : null}
+          </MoreActions>
+                )}
+              </footer>
+            </article>
+          );
+        })}
+        {!visible.length && (
+          <EmptyState
+            title="No sub-accounts found"
+            description={clients.length ? "Try another name or status." : "New sub-accounts will appear here."}
+          />
+        )}
+      </Directory>
+      {deleteTarget ? (
+        <Modal title={`Delete ${deleteTarget.businessName}?`} eyebrow="ADMIN CONFIRMATION" onClose={closeDeleteDialog}>
+          <form className="crm-form crm-delete-client-form" onSubmit={(event) => void deleteClient(event)}>
+            <p className="crm-delete-warning">This permanently deletes the sub-account and all of its CRM data. This cannot be undone.</p>
+            <label className="crm-field-span">
+              <span>Your administrator email</span>
+              <input
+                type="email"
+                value={deleteEmail}
+                onChange={(event) => setDeleteEmail(event.target.value)}
+                autoComplete="email"
+                placeholder={adminEmail}
+                required
+              />
+            </label>
+            <label className="crm-field-span">
+              <span>Your current password</span>
+              <input
+                type="password"
+                value={deletePassword}
+                onChange={(event) => setDeletePassword(event.target.value)}
+                autoComplete="current-password"
+                required
+              />
+            </label>
+            {deleteError ? (
+              <p className="crm-delete-error" role="alert">
+                {deleteError}
+              </p>
+            ) : null}
+            <footer>
+              <button type="button" onClick={closeDeleteDialog}>
+                Cancel
+              </button>
+              <button type="submit" className="crm-button-danger" disabled={!deleteEmail.trim() || !deletePassword}>
+                Permanently delete
+              </button>
+            </footer>
+          </form>
+        </Modal>
+      ) : null}
+    </div>
+  );
 }
 
-export function TeamView({ team, clients, canManage, onEditAdmin, onInvite, mutate }: {
+export function TeamView({
+  team,
+  clients,
+  canManage,
+  onEditAdmin,
+  onInvite,
+  mutate,
+}: {
   team: CrmTeamMember[];
   clients: CrmClient[];
   canManage: boolean;
@@ -978,70 +1109,114 @@ export function TeamView({ team, clients, canManage, onEditAdmin, onInvite, muta
 
   async function sendReset(member: CrmTeamMember) {
     if (!window.confirm("Send a password reset email to " + member.displayName + "?")) return;
-    await mutate({ action: "send_member_password_reset", memberId: member.id, scope: member.clientId ? "client" : "agency" }, "Password reset sent to " + member.displayName);
+    await mutate(
+      { action: "send_member_password_reset", memberId: member.id, scope: member.clientId ? "client" : "agency" },
+      "Password reset sent to " + member.displayName,
+    );
   }
 
   function accountNames(member: CrmTeamMember) {
     if (member.assignedClientIds) {
-      return clients
-        .filter((client) => member.assignedClientIds?.includes(client.id))
-        .map((client) => client.businessName)
-        .join(", ") || "No assigned sub-accounts";
+      return (
+        clients
+          .filter((client) => member.assignedClientIds?.includes(client.id))
+          .map((client) => client.businessName)
+          .join(", ") || "No assigned sub-accounts"
+      );
     }
     return member.clientName ?? "All sub-accounts";
   }
 
+  const [query, setQuery] = useState("");
+  const [role, setRole] = useState("");
+  const visible = team.filter(
+    (member) =>
+      (!role || role === member.role) &&
+      [member.displayName, member.email, roleLabel(member.role), member.status, accountNames(member)]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  );
   return (
     <div className="crm-view">
-      <section className="crm-page-heading">
-        <div>
-          <p>ACCESS CONTROL</p>
-          <h2>Team</h2>
-          <span>Manage access to the agency and its sub-accounts.</span>
-        </div>
-      </section>
-      {team.length ? (
-        <section className="crm-table-panel">
-          <table className="crm-table">
-            <thead>
-              <tr><th>Person</th><th>Access</th><th>Role</th><th>Status</th><th aria-label="Actions" /></tr>
-            </thead>
-            <tbody>
-              {team.map((member) => (
-                <tr key={member.id}>
-                  <td>
-                    <span className="crm-table-person">
-                      <i>{member.displayName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("")}</i>
-                      <span><strong>{member.displayName}</strong><small>{member.email}</small></span>
-                    </span>
-                  </td>
-                  <td>{accountNames(member)}</td>
-                  <td>{roleLabel(member.role)}</td>
-                  <td><Badge tone={member.status === "active" ? "green" : "red"}>{member.status}</Badge></td>
-                  <td className="crm-lead-actions">
-                    {canManage && member.status === "active" && (
-                      <>
-                        {onEditAdmin && (member.assignedClientIds || member.role.startsWith("CLIENT_")) && (
-                          <button type="button" onClick={() => onEditAdmin(member.id)}>
-                            {member.assignedClientIds ? "Edit access" : "Make admin"}
-                          </button>
-                        )}
-                        <button type="button" onClick={() => void sendReset(member)}>Send reset</button>
-                        {!isProtectedOwnerRole(member.role) && (
-                          <button type="button" className="crm-danger-link" onClick={() => void revoke(member)}>Remove</button>
-                        )}
-                      </>
+      <Directory
+        name="team members"
+        query={query}
+        search={setQuery}
+        count={visible.length}
+        filters={
+          <select aria-label="Filter team by role" value={role} onChange={(e) => setRole(e.target.value)}>
+            <option value="">All roles</option>
+            {Array.from(new Set(team.map((m) => m.role))).map((r) => (
+              <option key={r} value={r}>
+                {roleLabel(r)}
+              </option>
+            ))}
+          </select>
+        }
+      >
+        {visible.map((member) => {
+          const manage = canManage && member.status === "active";
+          const access = accountNames(member);
+          return (
+            <article className={cards.card} key={member.id}>
+              <Identity
+                name={member.displayName}
+                subtitle={member.email}
+                status={humanLabel(member.status)}
+                tone={member.status === "active" ? "green" : "neutral"}
+              />
+              <div className={cards.facts}>
+                <div>
+                  <ShieldCheck />
+                  <strong>{roleLabel(member.role)}</strong>
+                </div>
+                <div>
+                  <Globe />
+                  <span className={cards.access} title={access}>
+                    {access}
+                  </span>
+                </div>
+              </div>
+              <footer>
+                <small title={member.lastLoginAt ? dateTime(member.lastLoginAt) : undefined}>
+                  {member.lastLoginAt ? "Last login " + shortDate(member.lastLoginAt) : "No login yet"}
+                </small>
+                {manage && onEditAdmin && (member.assignedClientIds || member.role.startsWith("CLIENT_")) && (
+                  <button type="button" className={cards.primary} onClick={() => onEditAdmin(member.id)}>
+                    {member.assignedClientIds ? "Edit access" : "Make admin"}
+                  </button>
+                )}
+                {manage && (
+                  <MoreActions name={member.displayName}>
+                    <button type="button" onClick={() => void sendReset(member)}>
+                      Send reset
+                    </button>
+                    {!isProtectedOwnerRole(member.role) && (
+                      <button className="danger" type="button" onClick={() => void revoke(member)}>
+                        Remove access
+                      </button>
                     )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      ) : (
-        <EmptyState title="No team members found" description="People with access to these sub-accounts will appear here."
-          action={canManage ? <button className="crm-button-primary" onClick={onInvite}>Give access</button> : undefined} />
-      )}
+                  </MoreActions>
+                )}
+              </footer>
+            </article>
+          );
+        })}
+        {!visible.length && (
+          <EmptyState
+            title="No team members found"
+            description={team.length ? "Try another name or role." : "People with access to these sub-accounts will appear here."}
+            action={
+              canManage ? (
+                <button className="crm-button-primary" onClick={onInvite}>
+                  Give access
+                </button>
+              ) : undefined
+            }
+          />
+        )}
+      </Directory>
       {canManage && (
         <div className="crm-form-note" style={{ marginTop: 16 }}>
           If your sign-in page uses a Cloudflare Access policy, include the invitee in that policy.

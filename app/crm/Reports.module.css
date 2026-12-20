@@ -531,20 +531,6 @@
   :global(#crm-app) :global(.crm-demo-strip) {
     display: none !important;
   }
-  :global(#crm-app) :global(.crm-rpt-print) :global(.crm-rpt-ptable) :is(th, td) {
-    padding: 4px 6px !important;
-    font-size: 9pt !important;
-    height: auto !important;
-  }
-  :global(#crm-app) :global(.crm-rpt-print) :global(.crm-rpt-psection) {
-    margin-top: 12px;
-  }
-  :global(#crm-app) :global(.crm-rpt-results) {
-    break-inside: auto;
-  }
-  :global(#crm-app) :global(.crm-rpt-print) h2 {
-    break-after: avoid;
-  }
 }
 
 :global(#crm-app) .root.root {
