@@ -12,6 +12,7 @@ import { Badge, dateTime, EmptyState, Modal, money, shortDate } from "./ui";
 type Mutate = (input: Record<string, unknown>, success: string) => Promise<unknown>;
 
 export function FoundationContactsView({
+  initialContact,
   contacts,
   clients,
   calls,
@@ -19,6 +20,7 @@ export function FoundationContactsView({
   onOpenLead,
   onAddContact,
 }: {
+  initialContact?: string;
   leads: CrmLead[];
   onOpenLead: (lead: CrmLead) => void;
   contacts: CrmContact[];
@@ -29,7 +31,7 @@ export function FoundationContactsView({
   const [query, setQuery] = useState("");
   // One person can ring about several jobs, so their calls hang off the
   // contact rather than only off whichever lead each one attached to.
-  const [openContactId, setOpenContactId] = useState<string | null>(null);
+  const [openContactId, setOpenContactId] = useState<string | null>(initialContact ?? null);
   const callsFor = (contactId: string) => calls.filter((call) => call.contactId === contactId);
   const [consent, setConsent] = useState("all");
   const clientName = (id: string) => clients.find((client) => client.id === id)?.businessName ?? "Unknown client";
@@ -235,8 +237,8 @@ function CompanyCard({ company, clientName, contacts, mutate }: { company: CrmCo
   return <article className="crm-company-card"><header><div><span className="crm-avatar">{company.name.split(/\s+/).map((word) => word[0]).slice(0, 2).join("")}</span><div><strong>{company.name}</strong><small>{company.industry ?? "Industry not set"}</small></div></div><Badge tone="neutral">{company.contactCount} contacts</Badge></header><dl><div><dt>Client</dt><dd>{clientName}</dd></div><div><dt>Phone</dt><dd>{company.phone ?? "Not provided"}</dd></div><div><dt>Email</dt><dd>{company.email ?? "Not provided"}</dd></div><div><dt>Location</dt><dd>{[company.city, company.state].filter(Boolean).join(", ") || "Not provided"}</dd></div></dl>{company.tags.length ? <footer>{company.tags.map((tag) => <Badge key={tag} tone="purple">{tag}</Badge>)}</footer> : null}<form className="crm-company-link" onSubmit={(event) => void link(event)}><label><span>Link contact</span><select value={contactId} onChange={(event) => setContactId(event.target.value)} required><option value="">Select contact</option>{contacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.firstName} {contact.lastName}</option>)}</select></label><label><span>Relationship</span><input value={relationship} onChange={(event) => setRelationship(event.target.value)} maxLength={80} /></label><button className="crm-button-secondary" type="submit" disabled={!contactId}>Link</button></form><button className="crm-danger-link" onClick={() => { if (window.confirm(`Archive ${company.name}? Existing contact history will remain intact.`)) void mutate({ action: "archive_company", companyId: company.id }, "Company archived"); }}>Archive company</button></article>;
 }
 
-export function CompaniesView({ companies, clients, contacts, mutate, onAddCompany }: { companies: CrmCompany[]; clients: CrmClient[]; contacts: CrmContact[]; mutate: Mutate; onAddCompany: () => void }) {
-  const [query, setQuery] = useState("");
+export function CompaniesView({ companies, clients, contacts, mutate, onAddCompany, initialQuery }: { initialQuery?: string; companies: CrmCompany[]; clients: CrmClient[]; contacts: CrmContact[]; mutate: Mutate; onAddCompany: () => void }) {
+  const [query, setQuery] = useState(initialQuery ?? "");
   const filtered = companies.filter((company) => `${company.name} ${company.industry ?? ""} ${company.email ?? ""}`.toLowerCase().includes(query.toLowerCase()));
   return <div className="crm-view"><section className="crm-page-heading"><div><p>ACCOUNT RELATIONSHIPS</p><h2>Companies</h2><span>Connect contacts to commercial accounts while preserving tenant boundaries.</span></div></section><section className="crm-filterbar"><label className="crm-search"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search companies" aria-label="Search companies" /></label><span>{filtered.length} companies</span></section>{filtered.length ? <section className="crm-company-grid">{filtered.map((company) => <CompanyCard key={company.id} company={company} clientName={clients.find((client) => client.id === company.clientId)?.businessName ?? "Unknown client"} contacts={contacts.filter((contact) => contact.clientId === company.clientId)} mutate={mutate} />)}</section> : <EmptyState title="No companies yet" description="Create a company to organize commercial accounts and their contacts." action={<button className="crm-button-primary" onClick={onAddCompany}>Add Company</button>} />}</div>;
 }

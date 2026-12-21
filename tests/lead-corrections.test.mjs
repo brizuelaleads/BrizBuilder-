@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { linkAppointmentRows, leadCorrectionPatch, manualProvenance, projectLeadAppointment, latestLinkedAppointment, appointmentTimePatch } from '../lib/lead-corrections.ts';
+import { linkAppointmentRows, leadCorrectionPatch, manualProvenance, projectLeadAppointment, latestLinkedAppointment, appointmentDetailsPatch, appointmentTimePatch } from '../lib/lead-corrections.ts';
 import { shouldApplyTranscriptField } from '../lib/callrail-enrichment.ts';
 
 test('manual edits allow clearing optional fields and never change tenant or record identity', () => {
@@ -43,4 +43,11 @@ test('contact-only appointments resolve consistently without guessing between le
   assert.equal(linkAppointmentRows([legacy],[...leads,{...leads[0],id:'l2'}])[0].lead_id,null);
   assert.equal(linkAppointmentRows([legacy],[{...leads[0],clientId:'c2'}])[0].lead_id,null);
   assert.equal(linkAppointmentRows([{...legacy,lead_id:'explicit'}],leads)[0].lead_id,'explicit');
+});
+
+test('job site edits trim, clear or preserve the appointment address independently of the contact', () => {
+  assert.deepEqual(appointmentDetailsPatch({address:'  72 Test St  '}), {address:'72 Test St'});
+  assert.deepEqual(appointmentDetailsPatch({address:' '}), {address:null});
+  assert.deepEqual(appointmentDetailsPatch({notes:'gate'}), {notes:'gate'});
+  assert.throws(() => appointmentDetailsPatch({address:'a'.repeat(241)}));
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { isTaskDue, usePhoneLayout } from "./MobileWorkspace";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type {
   CrmAppointment,
@@ -131,10 +132,15 @@ export function ContactsView({ contacts, clients, onAddContact }: { contacts: Cr
   const clientName = (id: string) => clients.find((client) => client.id === id)?.businessName ?? "Unknown client";
   return <div className="crm-view crm-contacts-simple"><section className="crm-page-heading"><div><p>CONTACTS</p><h2>Contacts</h2><span>Find customer contact details in one place.</span></div><button className="crm-button-primary" onClick={onAddContact}>+ Add Contact</button></section><section className="crm-filterbar"><label className="crm-search"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search contacts" aria-label="Search contacts" /></label><span>{filtered.length} contacts</span></section>{filtered.length ? <section className="crm-contact-list">{filtered.map((contact) => <article key={contact.id}><span className="crm-avatar">{contact.firstName[0]}{contact.lastName[0]}</span><div className="crm-contact-identity"><strong>{contact.firstName} {contact.lastName}</strong><small>{clientName(contact.clientId)}</small></div><div><small>Phone</small><span>{contact.phone ?? "Not provided"}</span></div><div><small>Email</small><span>{contact.email ?? "Not provided"}</span></div><div><small>Last contact</small><span>{shortDate(contact.lastInteractionAt)}</span></div></article>)}</section> : <EmptyState title="No contacts yet" description="Add a contact or create a lead to build the customer database." action={<button className="crm-button-primary" onClick={onAddContact}>Add Contact</button>} />}</div>;
 }
-export function TasksView({ tasks, clients, mutate }: { tasks: CrmTask[]; clients: CrmClient[]; mutate: Mutate }) {
-  const [filter, setFilter] = useState("OPEN");
-  const visible = tasks.filter((task) => filter === "ALL" || (filter === "OPEN" ? !["COMPLETED", "CANCELED"].includes(task.status) : task.status === filter));
-  return <div className="crm-view"><section className="crm-page-heading"><div><p>FOLLOW-UP WORK</p><h2>Tasks</h2><span>Keep every callback, estimate follow-up, and reminder accountable.</span></div></section><section className="crm-tabs">{["OPEN", "IN_PROGRESS", "COMPLETED", "ALL"].map((item) => <button key={item} className={filter === item ? "active" : ""} onClick={() => setFilter(item)}>{item.replaceAll("_", " ")}</button>)}</section><section className="crm-task-list">{visible.map((task) => <article key={task.id} className={task.status === "COMPLETED" ? "crm-task-complete" : ""}><button className="crm-task-check" onClick={() => void mutate({ action: "toggle_task", taskId: task.id }, task.status === "COMPLETED" ? "Task reopened" : "Task completed")} aria-label={task.status === "COMPLETED" ? `Reopen ${task.title}` : `Complete ${task.title}`}>{task.status === "COMPLETED" ? "✓" : ""}</button><div><strong>{task.title}</strong><p>{task.description || "No description"}</p><span>{clients.find((client) => client.id === task.clientId)?.businessName} · {task.assignee ?? "Unassigned"}</span></div><div><Badge tone={task.priority === "URGENT" ? "red" : task.priority === "HIGH" ? "orange" : "neutral"}>{task.priority}</Badge><small>{dateTime(task.dueAt)}</small></div></article>)}{!visible.length ? <EmptyState title="No tasks in this view" description="Create a task when a lead needs a clear next step." /> : null}</section></div>;
+export function TasksView({ tasks, clients, mutate, focusTask }: { focusTask?: string | null; tasks: CrmTask[]; clients: CrmClient[]; mutate: Mutate }) {
+  const phone = usePhoneLayout();
+  const [filter, setFilter] = useState(focusTask ? "DUE" : "OPEN");
+  const end = new Date();
+  end.setHours(23, 59, 59, 999);
+  const tabs = ["OPEN", "IN_PROGRESS", "COMPLETED", "ALL"];
+  if (phone || filter === "DUE") tabs.unshift("DUE");
+  const visible = tasks.slice().sort((a,b) => Number(b.id === focusTask) - Number(a.id === focusTask)).filter((task) => filter === "DUE" ? isTaskDue(task, end) : filter === "ALL" || (filter === "OPEN" ? !["COMPLETED", "CANCELED"].includes(task.status) : task.status === filter));
+  return <div className="crm-view"><section className="crm-page-heading"><div><p>FOLLOW-UP WORK</p><h2>Tasks</h2><span>Keep every callback, estimate follow-up, and reminder accountable.</span></div></section><section className="crm-tabs">{tabs.map((item) => <button key={item} className={filter === item ? "active" : ""} onClick={() => setFilter(item)}>{phone ? ({ DUE: "Due", OPEN: "Open", IN_PROGRESS: "In progress", COMPLETED: "Done", ALL: "All" }[item]) : item.replaceAll("_", " ")}</button>)}</section><section className="crm-task-list">{visible.map((task) => <article key={task.id} className={task.status === "COMPLETED" ? "crm-task-complete" : ""}><button className="crm-task-check" onClick={() => void mutate({ action: "toggle_task", taskId: task.id }, task.status === "COMPLETED" ? "Task reopened" : "Task completed")} aria-label={task.status === "COMPLETED" ? `Reopen ${task.title}` : `Complete ${task.title}`}>{task.status === "COMPLETED" ? "✓" : ""}</button><div><strong>{task.title}</strong><p>{task.description || "No description"}</p><span>{clients.find((client) => client.id === task.clientId)?.businessName} · {task.assignee ?? "Unassigned"}</span></div><div><Badge tone={task.priority === "URGENT" ? "red" : task.priority === "HIGH" ? "orange" : "neutral"}>{task.priority}</Badge><small>{dateTime(task.dueAt)}</small></div></article>)}{!visible.length ? <EmptyState title={filter === "DUE" ? "All caught up" : "No tasks in this view"} description={filter === "DUE" ? "No overdue tasks or tasks due today." : "Create a task when a lead needs a clear next step."} /> : null}</section></div>;
 }
 
 const APPOINTMENT_STATUSES = ["SCHEDULED", "CONFIRMED", "COMPLETED", "NO_SHOW", "CANCELED"] as const;
@@ -177,6 +183,8 @@ function formatBookedTime(milliseconds: number) {
 }
 
 export function CalendarView({
+  initialDate,
+  initialVisit,
   appointments,
   leads,
   onOpenLead,
@@ -198,12 +206,17 @@ export function CalendarView({
   selectedClientId: string | null;
   clients: CrmClient[];
   googleCalendarConnections: CrmProviderConnection[];
+  initialDate?: string | null;
+  initialVisit?: string | null;
   googleCalendarConfigured: boolean;
   canConnectGoogleCalendar: boolean;
 }) {
-  const [mode, setMode] = useState<"week" | "agenda">("week");
+  const phone = usePhoneLayout();
+  const [chosenMode, setMode] = useState<"week" | "agenda" | null>(null);
+  const mode = chosenMode ?? (phone ? "agenda" : "week");
+  const [showSync, setShowSync] = useState(false);
   const [agendaFilter, setAgendaFilter] = useState<"upcoming" | "all">("upcoming");
-  const [anchorDate, setAnchorDate] = useState(() => new Date());
+  const [anchorDate, setAnchorDate] = useState(() => initialDate ? new Date(initialDate) : new Date());
   const [connectionClientId, setConnectionClientId] = useState("");
   const [disconnectingGoogle, setDisconnectingGoogle] = useState(false);
   const [googleDisconnectMessage, setGoogleDisconnectMessage] = useState<string | null>(null);
@@ -215,6 +228,12 @@ export function CalendarView({
   const [openEvent, setOpenEvent] = useState<{ id: string; dayIndex: number; top: number } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
+  const visitRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!initialVisit || !phone) return;
+    const frame = requestAnimationFrame(() => visitRef.current?.scrollIntoView({ block: "center" }));
+    return () => cancelAnimationFrame(frame);
+  }, [initialVisit, phone]);
   const calendarScrollRef = useRef<HTMLElement>(null);
   const popoverCloseRef = useRef<HTMLButtonElement>(null);
   const today = now;
@@ -288,7 +307,10 @@ export function CalendarView({
     new Date(appointment.startsAt).getTime() < weekEnd.getTime() &&
     new Date(appointment.endsAt).getTime() > weekStart.getTime();
   const weekAppointments = visible.filter(overlapsWeek);
-  const grouped = visible.reduce<Record<string, CrmAppointment[]>>((acc, appointment) => {
+  const agenda = phone ? weekAppointments.filter(item =>
+    agendaFilter === "all" || Date.parse(item.endsAt) > today.getTime()
+  ) : visible;
+  const grouped = agenda.reduce<Record<string, CrmAppointment[]>>((acc, appointment) => {
     const key = dayKey(new Date(appointment.startsAt));
     (acc[key] ??= []).push(appointment);
     return acc;
@@ -390,7 +412,10 @@ export function CalendarView({
 
   return (
     <div className="crm-view crm-calendar-view">
-      <section className="crm-cal-card crm-cal-sync" aria-labelledby="crm-cal-sync-title">
+      {phone && <button type="button" className="mw-sync" aria-expanded={showSync} onClick={() => setShowSync(!showSync)}>
+        Google Calendar · {googleCalendarNeedsAttention ? "Reconnect" : googleCalendarLinked ? "Connected" : "Not connected"} {showSync ? "−" : "+"}
+      </button>}
+      {(!phone || showSync) && <section className="crm-cal-card crm-cal-sync" aria-labelledby="crm-cal-sync-title">
         <header>
           <div className="crm-cal-sync-title">
             <h3 id="crm-cal-sync-title">Google Calendar</h3>
@@ -466,7 +491,7 @@ export function CalendarView({
           )}
         </div>
         {googleDisconnectMessage && <p className="crm-cal-sync-message" role="status">{googleDisconnectMessage}</p>}
-      </section>
+      </section>}
 
       <div className="crm-cal-layout">
         <aside className="crm-cal-sidebar" aria-label="Calendar tools">
@@ -683,13 +708,15 @@ export function CalendarView({
                     <span>{items.length} appointment{items.length === 1 ? "" : "s"}</span>
                   </header>
                   {items.map((appointment) => (
-                    <div key={appointment.id} className={`crm-cal-agenda-row ${statusClass(appointment.status)}`}>
+                    <div key={appointment.id} data-selected={initialVisit === appointment.id} ref={initialVisit === appointment.id ? visitRef : undefined} className={`crm-cal-agenda-row ${statusClass(appointment.status)}`}>
                       <time>{new Date(appointment.startsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</time>
                       <span className="crm-avatar">{appointment.contactName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("")}</span>
                       <div>
                         <strong>{appointment.contactName}</strong>
-                        <p>{appointment.serviceType} · {appointment.clientName}</p>
+                        <p>{appointment.serviceType}{(!phone || !selectedClientId) && " · " + appointment.clientName}</p>
                         <small>{appointment.source === "square" ? "Manage in Square" : appointment.address ?? "Address not provided"}</small>
+                        {phone && appointment.assignedEmployee && <small>Assigned to {appointment.assignedEmployee}</small>}
+                        {phone && appointment.address && <a className="mw-directions" href={"https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(appointment.address)} target="_blank" rel="noreferrer">Directions <ArrowUpRight size={15} /></a>}
                         {appointment.source === "square" && <SquareBookingContact booking={appointment} />}
                       </div>
                       <div className="crm-calendar-list-actions">
@@ -707,7 +734,7 @@ export function CalendarView({
                   ))}
                 </article>
               ))}
-              {!visible.length ? <EmptyState title="No appointments yet" description="Book an appointment from a qualified lead or contact." /> : null}
+              {!agenda.length ? <EmptyState title={phone ? "No matching appointments this week" : "No appointments yet"} description="Book an appointment from a qualified lead or contact." /> : null}
             </section>
           )}
           {/* Outside the scroller: the grid opens at 6 AM, which would scroll an
@@ -757,6 +784,7 @@ function EditAppointmentModal({ appointment, mutate, onClose }: {
     setError("");
     const serviceType = getFormValue(form, "serviceType");
     const assignedEmployee = getFormValue(form, "assignedEmployee");
+    const address = getFormValue(form, "address");
     const notes = getFormValue(form, "notes");
     try {
       await mutate({
@@ -767,6 +795,7 @@ function EditAppointmentModal({ appointment, mutate, onClose }: {
           ? { startsAt: start.toISOString(), endsAt: end.toISOString() }
           : {}),
         ...(serviceType !== appointment.serviceType ? { serviceType } : {}),
+        ...(address !== (appointment.address ?? "") ? { address } : {}),
         ...(assignedEmployee !== (appointment.assignedEmployee ?? "") ? { assignedEmployee } : {}),
         ...(notes !== appointment.notes ? { notes } : {}),
       }, "Appointment updated");
@@ -782,6 +811,7 @@ function EditAppointmentModal({ appointment, mutate, onClose }: {
     <Modal title="Edit appointment" eyebrow={appointment.contactName} onClose={() => { if (!busy) onClose(); }}>
       <form className="crm-form" onSubmit={(event) => void save(event)}>
         <Field label="Service type" span><input name="serviceType" defaultValue={appointment.serviceType} maxLength={160} required /></Field>
+        <Field label="Service address" span><input name="address" defaultValue={appointment.address ?? ""} maxLength={240} /></Field>
         <Field label="Start time"><input name="startsAt" type="datetime-local" defaultValue={initialStart} required /></Field>
         <Field label="End time"><input name="endsAt" type="datetime-local" defaultValue={initialEnd} required /></Field>
         <Field label="Status">

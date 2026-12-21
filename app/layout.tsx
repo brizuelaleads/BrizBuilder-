@@ -17,6 +17,7 @@ import "./crm/mobile.css";
 import "./crm/account-switcher.css";
 import "./crm/social.css";
 import "./crm/reviews.css";
+import "./crm/phone.css";
 
 const geist = Geist({ variable: "--font-sans", subsets: ["latin"] });
 const crmInter = Inter({ variable: "--font-crm", subsets: ["latin"] });

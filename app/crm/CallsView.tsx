@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  SlidersHorizontal,
   ArrowDownLeft,
   ArrowUpRight,
   CheckCheck,
@@ -105,6 +106,7 @@ function Details({ children, close }: { children: React.ReactNode; close: () => 
 }
 
 export function CallsView({
+  initialCallId, pendingFirst,
   calls,
   allCalls,
   leads,
@@ -113,6 +115,8 @@ export function CallsView({
   mutate,
   onOpenLead,
 }: {
+  initialCallId?: string | null;
+  pendingFirst?: boolean;
   calls: CrmCall[];
   allCalls: CrmCall[];
   leads: CrmLead[];
@@ -121,12 +125,13 @@ export function CallsView({
   mutate: Mutate;
   onOpenLead: (lead: CrmLead) => void;
 }) {
-  const [filter, setFilter] = useState<Filter>("all");
+  const [options, setOptions] = useState(false);
+  const [filter, setFilter] = useState<Filter>(pendingFirst ? "pending" : "all");
   const [query, setQuery] = useState("");
   const [direction, setDirection] = useState("all");
   const [line, setLine] = useState("");
   const [sort, setSort] = useState("recent");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialCallId ?? null);
   const [busy, setBusy] = useState<{ id: string; action: "call" | "handle" } | null>(null);
   const [error, setError] = useState("");
   const rows = useMemo(() => {
@@ -241,30 +246,31 @@ export function CallsView({
               onClick={() => setFilter(filter === key ? "all" : key)}
             >
               <Icon />
-              <span>{title}</span>
+              <span>{key === "pending" ? <><span className="mw-short-label">Follow-up</span><span className="mw-long-label">{title}</span></> : title}</span>
               <strong>
                 {count}
                 {key === "answered" && rate != null && <small> ({rate}%)</small>}
               </strong>
             </button>
           ))}
-          <div>
+          <div className="mw-call-average">
             <span>Avg. duration</span>
             <strong>{duration(average)}</strong>
             <small>{rate != null ? rate + "% answered" : "No calls"}</small>
           </div>
         </section>
-        <div className={s.tools}>
+        <div className={s.tools} data-call-tools="" data-expanded={options}>
           <label>
             <Search />
             <input
               type="search"
               aria-label="Search calls"
-              placeholder="Search calls by name or number"
+              placeholder="Search calls"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
+          <button type="button" className="mw-options" aria-label="Call filters and sorting" aria-expanded={options} onClick={() => setOptions(!options)}><SlidersHorizontal /></button>
           <select aria-label="Call direction" value={direction} onChange={(e) => setDirection(e.target.value)}>
             <option value="all">All directions</option>
             <option value="inbound">Inbound</option>

@@ -317,7 +317,7 @@ export function SquareWorkspace({
               })
             }
           >
-            <Repeat aria-hidden="true" /> Bill again
+            <Repeat aria-hidden="true" /> Copy to new invoice
           </button>
         ) : null}
         {canBill && !needsReconnect && invoice.actionable && invoice.status === "draft" ? (
@@ -348,7 +348,7 @@ export function SquareWorkspace({
               void act({ action: "cancel_invoice", invoiceId: invoice.id }, "Invoice canceled.", invoice.id)
             }
           >
-            Cancel
+            Cancel invoice
           </button>
         ) : null}
         {data.canInvoice &&
@@ -479,7 +479,7 @@ export function SquareWorkspace({
         </ul>
       ) : (
         <p className="crm-square-recurring-empty">
-          No recurring clients yet. Set one up, or use Bill again on any invoice and choose how often it
+          No recurring clients yet. Set one up, or use Copy to new invoice on any invoice and choose how often it
           repeats.
         </p>
       )}
@@ -512,7 +512,7 @@ export function SquareWorkspace({
             </button>
           ) : (
             <button className={styles.primary} onClick={() => setSettings(true)}>
-              {linked ? "Square settings" : needsReconnect ? "Reconnect Square" : "Set up Square"}
+              {linked ? "Square settings" : needsReconnect ? "Reconnect Square" : data.canConnect && data.configured ? "Set up Square" : "Square settings"}
             </button>
           )}
         </div>
@@ -546,6 +546,9 @@ export function SquareWorkspace({
         </div>
       ) : null}
 
+      {!linked && scope.kind === "client" && !data.invoices.length && (
+        <p className="crm-stripe-mode-note">You can schedule visits and track job value without Square. Connect Square to send invoices here.</p>
+      )}
       <PaymentsMoney
         data={data}
         isClient={scope.kind === "client"}

@@ -4398,7 +4398,7 @@ export async function getSupabaseCrmBootstrap(
         serviceType: String(row.service_type),
         startsAt: String(row.starts_at),
         endsAt: String(row.ends_at ?? row.starts_at),
-        address: null,
+        address: nullable(row.address),
         notes: String(row.notes ?? ""),
         status: String(row.status),
       };
@@ -8608,6 +8608,7 @@ export async function executeSupabaseCrmAction(
           lead_id: leadId,
           contact_id: contactId,
           assigned_employee: optionalText(input.assignedEmployee, 120),
+          ...(input.address ? { address: optionalText(input.address, 240) } : {}),
           service_type: requireText(input.serviceType, "Service", 160),
           starts_at: startsAt,
           ends_at: endsAt,

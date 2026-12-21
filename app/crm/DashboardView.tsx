@@ -43,7 +43,7 @@ type DashboardDestination =
   | "pipeline"
   | "calendar"
   | "tasks"
-  | "conversations"
+  | "calls"
   | "connections"
   | "phone-system"
   | "reports";
@@ -623,6 +623,7 @@ export function DashboardView({
     },
   ];
 
+  const overdueCount = overdueFollowUps.length + overdueTasks.length;
   const attentionItems: Array<{
     id: string;
     title: string;
@@ -633,17 +634,17 @@ export function DashboardView({
   }> = [
     {
       id: "missed-calls",
-      title: `${missedCalls.length} missed calls`,
+      title: `${missedCalls.length} missed call${missedCalls.length === 1 ? "" : "s"}`,
       detail: callTrackingConnected
         ? "Return calls to capture more leads"
         : "Connect call tracking",
       icon: PhoneCall,
       tone: "orange",
-      destination: callTrackingConnected ? "conversations" : "phone-system",
+      destination: callTrackingConnected ? "calls" : "phone-system",
     },
     {
       id: "untouched-leads",
-      title: `${untouchedLeads.length} new leads need response`,
+      title: `${untouchedLeads.length} new ${untouchedLeads.length === 1 ? "lead needs" : "leads need"} a response`,
       detail: "Respond to new inquiries",
       icon: UserPlus,
       tone: "blue",
@@ -651,7 +652,7 @@ export function DashboardView({
     },
     {
       id: "overdue-follow-ups",
-      title: `${overdueFollowUps.length + overdueTasks.length} follow-ups overdue`,
+      title: `${overdueCount} follow-up${overdueCount === 1 ? "" : "s"} overdue`,
       detail: "Reach out to keep things moving",
       icon: CalendarDays,
       tone: "purple",

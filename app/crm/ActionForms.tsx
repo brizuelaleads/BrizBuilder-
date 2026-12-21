@@ -35,13 +35,63 @@ export function AddTaskModal({ clients, leads, mutate, onClose }: { clients: Crm
   return <Modal title="Create a task" eyebrow="FOLLOW-UP WORK" onClose={onClose}><form className="crm-form" onSubmit={save}><Field label="Client"><select name="clientId" value={clientId} onChange={(event) => setClientId(event.target.value)}>{clients.map((client) => <option key={client.id} value={client.id}>{client.businessName}</option>)}</select></Field><Field label="Related lead"><select name="leadId"><option value="">No related lead</option>{clientLeads.map((lead) => <option key={lead.id} value={lead.id}>{lead.firstName} {lead.lastName} · {lead.serviceRequested}</option>)}</select></Field><Field label="Task title" span><input name="title" required autoFocus /></Field><Field label="Description" span><textarea name="description" rows={3} /></Field><Field label="Assignee"><input name="assignee" defaultValue="Luciano Brizuela" /></Field><Field label="Due date"><input name="dueAt" type="datetime-local" required /></Field><Field label="Priority"><select name="priority"><option>MEDIUM</option><option>HIGH</option><option>URGENT</option><option>LOW</option></select></Field><footer><button className="crm-button-secondary" type="button" onClick={onClose}>Cancel</button><SubmitButton busy={submit.busy}>Create Task</SubmitButton></footer></form></Modal>;
 }
 
-export function AddAppointmentModal({ clients, contacts, leads, mutate, onClose }: { clients: CrmClient[]; contacts: CrmContact[]; leads: CrmLead[]; mutate: Mutate; onClose: () => void }) {
+export function AddAppointmentModal({ phone, initialLead, onAddContact, clients, contacts, leads, mutate, onClose }: { phone?: boolean; initialLead?: CrmLead; onAddContact?: () => void; clients: CrmClient[]; contacts: CrmContact[]; leads: CrmLead[]; mutate: Mutate; onClose: () => void }) {
   const submit = useSubmit(mutate, onClose);
-  const [clientId, setClientId] = useState(clients[0]?.id ?? "");
+  const [clientId, setClientId] = useState(initialLead?.clientId ?? clients[0]?.id ?? "");
+  const [customer, setCustomer] = useState(initialLead?.contactId ?? "");
+  const [error, setError] = useState("");
+  const current = initialLead?.contactId === customer ? initialLead : undefined;
   const clientContacts = contacts.filter((contact) => contact.clientId === clientId);
-  const clientLeads = leads.filter((lead) => lead.clientId === clientId);
-  function save(event: FormEvent<HTMLFormElement>) { event.preventDefault(); const form = new FormData(event.currentTarget); void submit.run({ action: "create_appointment", clientId, contactId: getFormValue(form, "contactId"), leadId: getFormValue(form, "leadId"), serviceType: getFormValue(form, "serviceType"), startsAt: getFormValue(form, "startsAt"), endsAt: getFormValue(form, "endsAt"), assignedEmployee: getFormValue(form, "assignedEmployee"), address: getFormValue(form, "address"), notes: getFormValue(form, "notes") }, "Appointment booked"); }
-  return <Modal title="Book an appointment" eyebrow="CALENDAR" onClose={onClose} wide><form className="crm-form" onSubmit={save}><Field label="Client"><select value={clientId} onChange={(event) => setClientId(event.target.value)}>{clients.map((client) => <option key={client.id} value={client.id}>{client.businessName}</option>)}</select></Field><Field label="Contact"><select name="contactId" required>{clientContacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.firstName} {contact.lastName}</option>)}</select></Field><Field label="Related lead"><select name="leadId"><option value="">No related lead</option>{clientLeads.map((lead) => <option key={lead.id} value={lead.id}>{lead.firstName} {lead.lastName} · {lead.serviceRequested}</option>)}</select></Field><Field label="Service type"><input name="serviceType" required /></Field><Field label="Start time"><input name="startsAt" type="datetime-local" required /></Field><Field label="End time"><input name="endsAt" type="datetime-local" required /></Field><Field label="Assigned employee"><input name="assignedEmployee" /></Field><Field label="Service address" span><input name="address" /></Field><Field label="Internal notes" span><textarea name="notes" rows={3} /></Field><footer><button className="crm-button-secondary" type="button" onClick={onClose}>Cancel</button><SubmitButton busy={submit.busy}>Book Appointment</SubmitButton></footer></form></Modal>;
+  const clientLeads = leads.filter((lead) => lead.clientId === clientId && (!phone || lead.contactId === customer));
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const start = new Date(getFormValue(form, "startsAt"));
+    const end = new Date(getFormValue(form, "endsAt"));
+    if (!(end > start)) {
+      setError("Choose an end time after the start time.");
+      return;
+    }
+    setError("");
+    void submit.run({
+      action: "create_appointment", clientId, contactId: getFormValue(form, "contactId"),
+      leadId: getFormValue(form, "leadId"), serviceType: getFormValue(form, "serviceType"),
+      startsAt: start.toISOString(), endsAt: end.toISOString(),
+      assignedEmployee: getFormValue(form, "assignedEmployee"), address: getFormValue(form, "address"),
+      notes: getFormValue(form, "notes"),
+    }, "Appointment booked");
+  }
+  const optional = <>
+    <Field label="Related lead"><select key={customer + clientId} name="leadId" defaultValue={current?.id ?? ""}><option value="">No related lead</option>{clientLeads.map(lead =>
+      <option key={lead.id} value={lead.id}>{lead.firstName} {lead.lastName} · {lead.serviceRequested}</option>)}</select></Field>
+    <Field label="Assigned employee"><input name="assignedEmployee" /></Field>
+
+    <Field label="Internal notes" span><textarea name="notes" rows={3} /></Field>
+  </>;
+  return <Modal title="Book an appointment" eyebrow="CALENDAR" onClose={onClose} wide>
+    <form className="crm-form" onSubmit={save}>
+      {(!phone || clients.length > 1) && <Field label={phone ? "Business" : "Client"}>
+        <select value={clientId} onChange={event => { setClientId(event.target.value); setCustomer(""); }}>
+          {clients.map(client => <option key={client.id} value={client.id}>{client.businessName}</option>)}
+        </select>
+      </Field>}
+      <Field label={phone ? "Customer" : "Contact"}>
+        <select key={clientId} name="contactId" required defaultValue={phone ? customer : undefined} onChange={event => setCustomer(event.target.value)}>
+          {phone && <option disabled value="">{clientContacts.length ? "Choose a customer" : "Add a contact in Customers first"}</option>}
+          {clientContacts.map(contact => <option key={contact.id} value={contact.id}>{contact.firstName} {contact.lastName}</option>)}
+        </select>
+      </Field>
+      {phone && !clientContacts.length && onAddContact && <button type="button" className="crm-button-secondary" onClick={onAddContact}>Add a customer</button>}
+      <Field label="Service type"><input key={"service" + customer} name="serviceType" defaultValue={current?.serviceRequested} required maxLength={160} /></Field>
+      <Field label="Service address (optional)" span><input key={"address" + customer} name="address" maxLength={240} defaultValue={current?.address ? [current.address, current.city, current.state, current.zip].filter(Boolean).join(", ") : ""} /></Field>
+      <Field label="Start time"><input name="startsAt" type="datetime-local" required /></Field>
+      <Field label="End time"><input name="endsAt" type="datetime-local" required /></Field>
+      {phone ? <details className="mw-book-details"><summary>Staff, notes &amp; related lead</summary>{optional}</details> : optional}
+      {error && <p role="alert">{error}</p>}
+      <footer><button className="crm-button-secondary" type="button" onClick={onClose}>Cancel</button>
+        <SubmitButton busy={submit.busy}>Book Appointment</SubmitButton></footer>
+    </form>
+  </Modal>;
 }
 
 export function AddClientModal({ mutate, onClose }: { mutate: Mutate; onClose: () => void }) {

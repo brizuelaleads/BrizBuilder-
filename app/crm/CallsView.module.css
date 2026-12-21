@@ -8,7 +8,7 @@
   & .panel {
     background: var(--paper);
     border: 1px solid var(--line);
-    border-radius: 14px;
+    border-radius: var(--mw-list-radius, 14px);
     overflow: hidden;
   }
   & .summary {
@@ -348,6 +348,7 @@
     & .summary strong {
       font-size: 20px;
     }
+    & .tools :is(input, select, button) { min-height: 48px; }
     & .tools label {
       flex-basis: 100%;
       max-width: none;
@@ -417,8 +418,8 @@
       gap: 3px;
     }
     & .callback {
-      width: 38px;
-      height: 38px;
+      width: 48px;
+      height: 48px;
     }
   }
   @container (max-width:480px) {
@@ -430,8 +431,9 @@
       grid-template-columns: auto 1fr auto;
       gap: 5px;
       align-items: center;
-      padding: 11px;
-      font-size: 12px;
+      padding: 8px;
+      min-height: 48px;
+      font-size: 13px;
     }
     & .summary > button strong {
       grid-column: 3;

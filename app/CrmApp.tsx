@@ -2,6 +2,7 @@
 import { workspaceFetch as fetch } from "./workspace-fetch";
 
 import {
+  Activity,
   type ReactNode,
   useEffect,
   useMemo,
@@ -54,6 +55,9 @@ import { GlassBackdrop } from "./crm/GlassBackdrop";
 import type { TenantBranding } from "../db/branding";
 import { DEFAULT_BRANDING, brandingCssVariables } from "../db/branding";
 import { PushOptIn } from "./components/PushOptIn";
+import { MobileDock, MobileSections, MobileToday, MobileTools, usePhoneLayout, type Panel } from "./crm/MobileWorkspace";
+import { ChevronDown } from "lucide-react";
+import { matchesPhone } from "./crm/RecordCards";
 import { DashboardView } from "./crm/DashboardView";
 import { LeadDetail, LeadsView, PipelineView } from "./crm/LeadsViews";
 import {
@@ -103,7 +107,7 @@ import { callNeedsFollowUp } from "../lib/call-attention";
 // The Glass theme's own accent, used while a tenant keeps the default brand colour.
 const GLASS_ACCENT = "#f25c3b";
 
-type View =
+export type View =
   | "dashboard"
   | "leads"
   | "pipeline"
@@ -158,7 +162,7 @@ function crmTimestamp(value: string | null) {
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 
-type NavItem = {
+export type NavItem = {
   id: View;
   label: string;
   icon: ReactNode;
@@ -383,6 +387,14 @@ export function CrmApp({
   signOutPath: string;
   branding?: TenantBranding;
 }) {
+  const phone = usePhoneLayout();
+  const locationSearch = useSyncExternalStore(subscribeToViewChange, () => window.location.search, () => "");
+  const mobileParams = new URLSearchParams(phone ? locationSearch : "");
+  const [callDetail, setCallDetail] = useState<string | null>(null);
+  const [recordTarget, setRecordTarget] = useState<{ id: string; title: string } | null>(null);
+  const [focusTask, setFocusTask] = useState<string | null>(null);
+  const [bookingLeadId, setBookingLeadId] = useState<string | null>(null);
+  const [agendaVisit, setAgendaVisit] = useState<{ id: string; startsAt: string } | null>(null);
   const [data, setData] = useState(initialData);
   const requestedView = useSyncExternalStore(
     subscribeToViewChange,
@@ -397,22 +409,49 @@ export function CrmApp({
   );
   const [initialWorkspaceResolved, setInitialWorkspaceResolved] = useState(false);
   const [range, setRange] = useState("30");
+  const [phoneLeadRange, setPhoneLeadRange] = useState("all");
+  const [phoneCallRange, setPhoneCallRange] = useState("all");
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   // A business opened from its Agency card lands on its profile in Settings.
   const [settingsBusinessId, setSettingsBusinessId] = useState<string | null>(null);
   const [modal, setModal] = useState<ModalName>(null);
   const [adminAssignmentMemberId, setAdminAssignmentMemberId] = useState<string | null>(null);
   const [mobileNav, setMobileNav] = useState(false);
+  const [navQuery, setNavQuery] = useState("");
+  const closeNavRef = useRef<HTMLButtonElement>(null);
+  // Dismiss transient detail layers when the browser restores another view.
+  useEffect(() => {
+    if (!phone) return;
+    const restore = () => {
+      setSelectedLeadId(null);
+      setModal(null);
+      setMobileNav(false);
+      setCallDetail(null);
+      setRecordTarget(null);
+      setFocusTask(null);
+      setAgendaVisit(null);
+      setBookingLeadId(null);
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [phone]);
   // While the phone menu sheet is open it is the only thing that scrolls: the
   // page behind it is locked, the way native apps behave. The CSS lock in
   // mobile.css covers browsers with :has(); this covers the rest.
   useEffect(() => {
     if (!mobileNav) return;
+    const opener = document.activeElement;
+    closeNavRef.current?.focus({ preventScroll: true });
+    const desktop = window.matchMedia("(min-width: 901px)");
+    const close = () => setMobileNav(false);
+    desktop.addEventListener("change", close);
     const root = document.documentElement;
     const previous = [root.style.overflow, document.body.style.overflow];
     root.style.overflow = "hidden";
     document.body.style.overflow = "hidden";
     return () => {
+      desktop.removeEventListener("change", close);
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
       [root.style.overflow, document.body.style.overflow] = previous;
     };
   }, [mobileNav]);
@@ -509,6 +548,14 @@ export function CrmApp({
     accessibleSecondaryViews.some((item) => item.id === requested)
       ? requested
       : "dashboard";
+  const panel: Panel = view === "dashboard" && mobileParams.get("panel") === "tools" ? "tools"
+    : phone && view === "dashboard" && mobileParams.get("panel") === "jobs" ? "jobs"
+    : view === "dashboard" && mobileParams.get("panel") === "performance" ? "performance" : "today";
+  const today = phone && view === "dashboard" && panel === "today";
+  const pageQuery = mobileNav ? navQuery.trim().toLowerCase() : "";
+  const menuItems = pageQuery
+    ? visibleNav.filter(item => [item.label, item.section, item.id].join(" ").toLowerCase().includes(pageQuery))
+    : visibleNav;
   const isSeo = view === "profiles";
   const title = isSeo ? "SEO" :
     visibleNav.find((item) => item.id === view)?.label ??
@@ -519,6 +566,7 @@ export function CrmApp({
     const handler = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        setMobileNav(false);
         setModal("search");
       }
       if (event.key === "Escape") {
@@ -639,11 +687,12 @@ export function CrmApp({
       ),
     [data.leads, effectiveSelectedClientId],
   );
+  const activeRange = phone && view === "leads" ? phoneLeadRange : range;
   const rangeCutoff = useMemo(() => {
-    const days = Number(range);
-    if (range === "all" || !Number.isFinite(days) || days <= 0) return null;
+    const days = Number(activeRange);
+    if (activeRange === "all" || !Number.isFinite(days) || days <= 0) return null;
     return crmTimestamp(data.generatedAt) - days * 86400000;
-  }, [data.generatedAt, range]);
+  }, [data.generatedAt, activeRange]);
   const filteredLeads = useMemo(() => {
     return workspaceLeads.filter(
       (lead) => !rangeCutoff || crmTimestamp(lead.createdAt) >= rangeCutoff,
@@ -708,11 +757,15 @@ export function CrmApp({
         call.clientId === effectiveSelectedClientId) &&
       (!rangeCutoff || crmTimestamp(call.startedAt) >= rangeCutoff),
   );
+  // A reporting window chosen in Ads must never suppress Today's callbacks.
+  const callCutoff = phone
+    ? (view !== "calls" || phoneCallRange === "all" ? null : crmTimestamp(data.generatedAt) - Number(phoneCallRange) * 86400000)
+    : rangeCutoff;
   const filteredCalls = data.calls.filter(
     (call) =>
       (effectiveSelectedClientId === "all" ||
         call.clientId === effectiveSelectedClientId) &&
-      (!rangeCutoff || crmTimestamp(call.startedAt) >= rangeCutoff),
+      (!callCutoff || crmTimestamp(call.startedAt) >= callCutoff),
   );
   const missedCallsNeedingFollowUp = filteredCalls.filter((call) =>
     callNeedsFollowUp(call, data.calls),
@@ -862,10 +915,18 @@ export function CrmApp({
     }
   }
 
-  function navigate(next: View) {
+  function navigate(next: View, destination: Panel = "today") {
+    setRecordTarget(null);
+    setCallDetail(null);
+    setAgendaVisit(null);
+    setFocusTask(null);
+    if (window.matchMedia("(max-width: 900px)").matches) window.scrollTo(0, 0);
     const url = new URL(window.location.href);
     url.searchParams.set("view", next);
-    window.history.replaceState({}, "", url);
+    if (next === "dashboard" && destination !== "today") url.searchParams.set("panel", destination);
+    else url.searchParams.delete("panel");
+    if (phone && url.href !== window.location.href) window.history.pushState({}, "", url);
+    else window.history.replaceState({}, "", url);
     window.dispatchEvent(new Event(viewChangeEvent));
     setMobileNav(false);
   }
@@ -904,12 +965,23 @@ export function CrmApp({
     setSelectedLeadId(lead.id);
   }
 
-  const searchResults = useMemo(() => {
+  const pageMatches = phone && search.trim()
+    ? [...visibleNav.map(item => ({ id: item.id, label: item.id === "dashboard" ? "Dashboard" : item.label, panel: "today" as Panel })),
+        { id: "dashboard" as const, label: "Jobs", panel: "jobs" as Panel },
+        { id: "dashboard" as const, label: "Performance", panel: "performance" as Panel },
+        { id: "dashboard" as const, label: "Tools", panel: "tools" as Panel }]
+        .filter(item => [item.label, item.id === "conversations" ? "Messages" : item.id === "leads" ? "Customers" : item.id === "dashboard" && item.panel === "today" ? "Today" : item.panel === "jobs" ? "Estimate visits schedule" : item.id === "payments" ? "Invoices unpaid overdue" : item.id === "calendar" ? "Appointments bookings" : ""].join(" ").toLowerCase().includes(search.trim().toLowerCase()))
+    : [];
+  const showContacts = visibleNav.some(item => item.id === "contacts");
+  const showCompanies = visibleNav.some(item => item.id === "companies");
+  const showClients = visibleNav.some(item => item.id === "clients");
+  function findRecords() {
     if (!search.trim()) return [];
-    const needle = search.toLowerCase();
+    const needle = search.trim().toLowerCase();
+    const scoped = (record: { clientId: string }) => !phone || effectiveSelectedClientId === "all" || record.clientId === effectiveSelectedClientId;
     return [
-      ...data.leads
-        .filter((lead) =>
+      ...data.leads.filter(scoped)
+        .filter((lead) => (phone && matchesPhone(lead.phone, needle)) ||
           `${lead.firstName} ${lead.lastName} ${lead.phone ?? ""} ${lead.serviceRequested}`
             .toLowerCase()
             .includes(needle),
@@ -922,8 +994,8 @@ export function CrmApp({
           detail: lead.serviceRequested,
           lead,
         })),
-      ...data.contacts
-        .filter((contact) =>
+      ...data.contacts.filter(contact => scoped(contact) && (!phone || showContacts))
+        .filter((contact) => (phone && matchesPhone(contact.phone, needle)) ||
           `${contact.firstName} ${contact.lastName} ${contact.phone ?? ""} ${contact.email ?? ""}`
             .toLowerCase()
             .includes(needle),
@@ -936,7 +1008,7 @@ export function CrmApp({
           detail: contact.phone ?? contact.email ?? "No contact method",
           lead: null,
         })),
-      ...data.companies
+      ...data.companies.filter(company => scoped(company) && (!phone || showCompanies))
         .filter((company) =>
           `${company.name} ${company.industry ?? ""}`
             .toLowerCase()
@@ -950,7 +1022,7 @@ export function CrmApp({
           detail: company.industry ?? "Company",
           lead: null,
         })),
-      ...data.clients
+      ...data.clients.filter(client => !phone || (showClients && data.viewer.isAgency && (effectiveSelectedClientId === "all" || client.id === effectiveSelectedClientId)))
         .filter((client) => client.businessName.toLowerCase().includes(needle))
         .slice(0, 3)
         .map((client) => ({
@@ -961,7 +1033,8 @@ export function CrmApp({
           lead: null,
         })),
     ];
-  }, [search, data]);
+  }
+  const searchResults = modal === "search" ? findRecords() : [];
 
   const openTaskCount = filteredTasks.filter(
     (task) => !["COMPLETED", "CANCELED"].includes(task.status),
@@ -989,9 +1062,10 @@ export function CrmApp({
                 : view === "team"
                   ? `${data.team.length} ${data.team.length === 1 ? "team member" : "team members"}`
                   : null;
-  const showRangeFilter = ["dashboard", "leads", "calls", "ads"].includes(
-    view,
-  );
+  const phoneTitle = view === "conversations" ? "Messages" : today ? "Dashboard" : panel === "tools" ? "Tools" : panel === "performance" ? "Dashboard"
+    : ["leads","pipeline","contacts","companies"].includes(view) ? "Customers" : title;
+  const mobileRange = view === "calls" ? phoneCallRange : activeRange;
+  const showRangeFilter = ["dashboard", "leads", "calls", "ads"].includes(view) && !today && panel !== "tools" && panel !== "jobs";
   // Glass brings its own accent unless the tenant chose a brand colour.
   const shellBranding =
     theme === "glass" && branding.primaryColor === DEFAULT_BRANDING.primaryColor
@@ -1012,6 +1086,7 @@ export function CrmApp({
       } : undefined}
       className={`crm-shell crm-design-system crm-shell-view-${view}`}
       data-ui="light"
+      data-phone={phone || undefined}
       data-theme={theme === "glass" ? "glass" : undefined}
       data-backdrop-blur={theme === "glass" && backdropBlur !== "none" ? backdropBlur : undefined}
       style={
@@ -1023,7 +1098,11 @@ export function CrmApp({
       }
     >
       {theme === "glass" ? <GlassBackdrop variant={backdrop} /> : null}
-      <aside className={`crm-sidebar ${mobileNav ? "crm-sidebar-open" : ""}`}>
+      <aside
+        role={mobileNav ? "dialog" : undefined}
+        aria-modal={mobileNav || undefined}
+        aria-label="Workspace navigation"
+        className={`crm-sidebar ${mobileNav ? "crm-sidebar-open" : ""}`}>
         <div className="crm-brand">
           <button
             type="button"
@@ -1043,6 +1122,7 @@ export function CrmApp({
           </button>
           <button
             type="button"
+            ref={closeNavRef}
             className="crm-sidebar-close"
             onClick={() => setMobileNav(false)}
             aria-label="Close navigation"
@@ -1139,12 +1219,32 @@ export function CrmApp({
             </div>
           )}
         </div>
+        {mobileNav && (
+          <label className="crm-nav-search">
+            <Search size={18} aria-hidden="true" />
+            <input
+              type="search"
+              placeholder="Find a page"
+              aria-label="Find a page"
+              value={navQuery}
+              onChange={event => setNavQuery(event.currentTarget.value)}
+              onKeyDown={event => {
+                const match = menuItems.length === 1 ? menuItems[0] : menuItems.find(item => item.label.toLowerCase() === pageQuery);
+                if (event.key === "Enter" && !event.nativeEvent.isComposing && match) {
+                  event.preventDefault();
+                  navigate(match.id);
+                }
+              }}
+            />
+          </label>
+        )}
         <nav className="crm-primary-nav input" aria-label="Main navigation">
-          {visibleNav.map((item, index) => (
+          {!menuItems.length && <p role="status">No matching pages</p>}
+          {menuItems.map((item, index) => (
             <div className="crm-nav-item" key={item.id}>
               {item.section &&
               (index === 0 ||
-                visibleNav[index - 1]?.section !== item.section) ? (
+                menuItems[index - 1]?.section !== item.section) ? (
                 <p className="crm-nav-section">{item.section}</p>
               ) : null}
               <button
@@ -1231,31 +1331,65 @@ export function CrmApp({
       {mobileNav ? (
         <button
           className="crm-nav-scrim"
+          tabIndex={-1}
           onClick={() => setMobileNav(false)}
           aria-label="Close navigation"
         />
       ) : null}
 
-      <main className={`crm-main crm-main-dashboard crm-main-${view}`}>
+      <main key={phone ? effectiveSelectedClientId : "desktop"} inert={mobileNav} className={`crm-main crm-main-dashboard crm-main-${view}`}>
         {data.demoData && <div className="crm-demo-strip" style={{display:"flex",alignItems:"center",gap:10,padding:"7px 14px",background:"#e9edff",color:"#273c80",fontSize:12,borderRadius:8,marginBottom:8}}>
           <strong>Demo</strong><span style={{flex:1}}>Simulated actions only. Refresh to reset.</span>
           <a href="/dashboard" data-exit-demo="" style={{color:"inherit",fontWeight:600}}>Exit demo</a>
         </div>}
+        {phone && <div className="mw mw-workspace">
+          <div className="mw-choice">
+            <span className="mw-mark">{initials(workspaceName)}</span>
+            <b>{data.viewer.isAgency && selectedClientId === "all" ? "All accounts" : workspaceName}</b>
+            {data.viewer.isAgency && <>
+              <ChevronDown />
+              <select aria-label="Switch workspace" value={selectedClientId} onChange={event => {
+                setSelectedClientId(event.target.value);
+                setSearch(""); setSelectedLeadId(null); setCallDetail(null); setAgendaVisit(null); setRecordTarget(null); setFocusTask(null); setPhoneCallRange("all"); setPhoneLeadRange("all"); setRange("30");
+                window.scrollTo(0,0);
+              }}>
+                {data.viewer.canViewAllClients && <option value="all">All accounts</option>}
+                {data.clients.map(client => <option key={client.id} value={client.id}>{client.businessName}</option>)}
+              </select>
+            </>}
+          </div>
+          <button aria-label="Search workspace" onClick={() => setModal("search")}><Search /></button>
+          <button aria-label="Account and appearance" onClick={() => { setNavQuery(""); setMobileNav(true); }}><CircleUserRound /></button>
+        </div>}
         <header className={`crm-topbar crm-topbar-${view}`}>
           <div className="crm-topbar-title">
             <button
-              onClick={() => setMobileNav(true)}
+              onClick={() => { setNavQuery(""); setMobileNav(true); }}
               aria-label="Open navigation"
             >
               <Menu aria-hidden="true" />
             </button>
             <div>
-              <h1>{title}</h1>
+              <h1>{phone ? phoneTitle : title}</h1>
               <span>{topbarDetail ?? workspaceName}</span>
             </div>
           </div>
           <div className="crm-topbar-filters crm-topbar-actions">
-            {showRangeFilter ? (
+            {phone && showRangeFilter && (
+              <label className="mw-period">
+                {mobileRange === "all" ? "All time" : mobileRange + " days"} <ChevronDown size={14} />
+                <select aria-label="Date range" value={mobileRange} onChange={event => {
+                  if (view === "calls") setPhoneCallRange(event.target.value);
+                  else if (view === "leads") setPhoneLeadRange(event.target.value);
+                  else setRange(event.target.value);
+                }}>
+                  {["7", "30", "90", "all"].map(value => (
+                    <option key={value} value={value}>{value === "all" ? "All time" : value + " days"}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {!phone && showRangeFilter ? (
               <select
                 value={range}
                 onChange={(event) => setRange(event.target.value)}
@@ -1277,7 +1411,7 @@ export function CrmApp({
                 Import
               </button>
             ) : null}
-            {["dashboard", "leads", "pipeline"].includes(view) ? (
+            {panel === "today" && ["dashboard", "leads", "pipeline"].includes(view) ? (
               <button
                 type="button"
                 className={`crm-topbar-action crm-topbar-action-primary${
@@ -1328,7 +1462,7 @@ export function CrmApp({
                 onClick={() => setModal("appointment")}
               >
                 <Plus aria-hidden="true" />
-                <span>New appointment</span>
+                <span>{phone ? "Book" : "New appointment"}</span>
               </button>
             ) : null}
             {view === "tasks" ? (
@@ -1423,7 +1557,7 @@ export function CrmApp({
             ) : null}
           </div>
         </header>
-        <div className="crm-mobile-filterbar">
+        {!phone && <div className="crm-mobile-filterbar">
           {data.viewer.isAgency ? (
             <select
               value={selectedClientId}
@@ -1450,7 +1584,38 @@ export function CrmApp({
               <option value="all">All time</option>
             </select>
           ) : null}
-        </div>
+        </div>}
+        {phone && <MobileSections panel={panel} view={view} go={navigate} items={visibleNav} />}
+        {phone && panel === "tools" && <MobileTools items={visibleNav} go={navigate} />}
+        {(today || panel === "jobs") && <MobileToday
+          jobs={panel === "jobs"}
+          contacts={filteredContacts}
+          linked={data.squareConnections.some(c => c.clientId === effectiveSelectedClientId && c.status === "connected")}
+          calls={missedCallsNeedingFollowUp}
+          leads={workspaceLeads}
+          tasks={filteredTasks}
+          bookings={allBookings.filter(a => effectiveSelectedClientId === "all" || a.clientId === effectiveSelectedClientId)}
+          now={new Date()}
+          go={navigate}
+          openLead={openLead}
+          multi={effectiveSelectedClientId === "all"}
+          business={id => data.clients.find(c => c.id === id)?.businessName ?? "Account"}
+          book={canEditAppointments ? lead => { setBookingLeadId(lead?.id ?? null); setModal("appointment"); } : undefined}
+          canBill={!scopedAdmin && visibleNav.some(item => item.id === "payments")}
+          canSeeTasks={visibleNav.some(item => item.id === "tasks")}
+          openCalls={() => { setPhoneCallRange("all"); navigate("calls"); }}
+          showCall={id => { setPhoneCallRange("all"); navigate("calls"); setCallDetail(id); }}
+          openTask={id => { navigate("tasks"); setFocusTask(id); }}
+          openDate={visit => { navigate("calendar"); setAgendaVisit(visit); }}
+          callBack={async (call, name) => {
+            if (data.demoData) {
+              setToast("Call simulated. No call was placed.");
+              window.setTimeout(() => setToast(""), 3000);
+              return;
+            }
+            await mutate({ action: "place_outbound_call", callId: call.id }, "Calling " + name + " from the number they contacted.");
+          }}
+        />}
         {/*
           Client users have no Settings tab, so the alert opt-in lives on the
           dashboard where they will actually meet it. Agency viewers are
@@ -1469,7 +1634,7 @@ export function CrmApp({
             />
           </div>
         )}
-        {view === "dashboard" && (
+        {view === "dashboard" && (!phone || panel === "performance") && (
           <DashboardView
             leads={filteredLeads}
             pipelineLeads={workspaceLeads}
@@ -1486,14 +1651,16 @@ export function CrmApp({
             onNavigate={navigate}
           />
         )}
-        {view === "leads" && (
-          <LeadsView
-            leads={filteredLeads}
-            onOpenLead={openLead}
-            onAddLead={() => setModal("lead")}
-            mutate={mutate}
-            onShowPipeline={() => navigate("pipeline")}
-          />
+        {(phone || view === "leads") && (
+          <Activity mode={view === "leads" ? "visible" : "hidden"}>
+            <LeadsView
+              leads={filteredLeads}
+              onOpenLead={openLead}
+              onAddLead={() => setModal("lead")}
+              mutate={mutate}
+              onShowPipeline={() => navigate("pipeline")}
+            />
+          </Activity>
         )}
         {view === "pipeline" && (
           <PipelineView
@@ -1506,6 +1673,9 @@ export function CrmApp({
         )}
         {view === "calls" && (
           <CallsView
+            key={phone ? phoneCallRange : "desktop"}
+            initialCallId={callDetail}
+            pendingFirst={phone && missedCallsNeedingFollowUp.length > 0}
             calls={filteredCalls}
             allCalls={data.calls}
             leads={data.leads}
@@ -1517,6 +1687,8 @@ export function CrmApp({
         )}
         {view === "contacts" && (
           <FoundationContactsView
+            key={recordTarget?.id}
+            initialContact={recordTarget?.id}
             contacts={filteredContacts}
             clients={data.clients}
             leads={workspaceLeads}
@@ -1527,6 +1699,8 @@ export function CrmApp({
         )}
         {view === "companies" && (
           <CompaniesView
+            key={recordTarget?.id}
+            initialQuery={recordTarget?.title}
             companies={filteredCompanies}
             clients={data.clients}
             contacts={filteredContacts}
@@ -1536,6 +1710,8 @@ export function CrmApp({
         )}
         {view === "calendar" && (
           <CalendarView
+            initialDate={agendaVisit?.startsAt}
+            initialVisit={agendaVisit?.id}
             leads={data.leads}
             onOpenLead={openLead}
             appointments={filteredAppointments}
@@ -1561,6 +1737,7 @@ export function CrmApp({
         )}
         {view === "tasks" && (
           <TasksView
+            focusTask={focusTask}
             tasks={filteredTasks}
             clients={data.clients}
             mutate={mutate}
@@ -1867,9 +2044,10 @@ export function CrmApp({
         )}
       </main>
 
-      <nav className="crm-mobile-dock" aria-label="Mobile quick navigation">
+      {phone ? <MobileDock view={view} panel={panel} count={missedCallsNeedingFollowUp.length} go={navigate} inert={mobileNav} /> : <nav inert={mobileNav} className="crm-mobile-dock" aria-label="Mobile quick navigation">
         <button
           type="button"
+          aria-current={view === "dashboard" ? "page" : undefined}
           className={view === "dashboard" ? "active" : ""}
           onClick={() => navigate("dashboard")}
         >
@@ -1878,6 +2056,7 @@ export function CrmApp({
         </button>
         <button
           type="button"
+          aria-current={["leads", "pipeline"].includes(view) ? "page" : undefined}
           className={["leads", "pipeline"].includes(view) ? "active" : ""}
           onClick={() => navigate("leads")}
         >
@@ -1886,6 +2065,7 @@ export function CrmApp({
         </button>
         <button
           type="button"
+          aria-current={view === "calls" ? "page" : undefined}
           className={view === "calls" ? "active" : ""}
           onClick={() => navigate("calls")}
         >
@@ -1897,6 +2077,7 @@ export function CrmApp({
         </button>
         <button
           type="button"
+          aria-current={view === "calendar" ? "page" : undefined}
           className={view === "calendar" ? "active" : ""}
           onClick={() => navigate("calendar")}
         >
@@ -1905,14 +2086,14 @@ export function CrmApp({
         </button>
         <button
           type="button"
-          className={mobileNav ? "active" : ""}
+          className={mobileNav || !["dashboard", "leads", "pipeline", "calls", "calendar"].includes(view) ? "active" : ""}
           aria-expanded={mobileNav}
-          onClick={() => setMobileNav(true)}
+          onClick={() => { setNavQuery(""); setMobileNav(true); }}
         >
           <Menu aria-hidden="true" />
           More
         </button>
-      </nav>
+      </nav>}
 
       {selectedLead ? (
         <LeadDetail
@@ -1986,11 +2167,14 @@ export function CrmApp({
       )}
       {modal === "appointment" && (
         <AddAppointmentModal
+          phone={phone}
+          initialLead={workspaceLeads.find(lead => lead.id === bookingLeadId)}
+          onAddContact={showContacts ? () => { setBookingLeadId(null); setModal("contact"); } : undefined}
           clients={filteredClients}
           contacts={filteredContacts}
-          leads={filteredLeads}
+          leads={phone ? workspaceLeads : filteredLeads}
           mutate={mutate}
-          onClose={() => setModal(null)}
+          onClose={() => { setBookingLeadId(null); setModal(null); }}
         />
       )}
       {modal === "client" && (
@@ -2024,10 +2208,13 @@ export function CrmApp({
                 autoFocus
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search leads, contacts, companies, or clients"
+                placeholder={phone ? "Search people, companies or pages" : "Search leads, contacts, companies, or clients"}
               />
             </label>
             <div>
+              {pageMatches.map(item => <button key={item.id + item.panel} onClick={() => { setModal(null); setSearch(""); navigate(item.id, item.panel); }}>
+                <Badge tone="neutral">Page</Badge><strong>{item.label}</strong>
+              </button>)}
               {searchResults.map((result) => (
                 <button
                   key={`${result.type}-${result.id}`}
@@ -2035,7 +2222,10 @@ export function CrmApp({
                     setModal(null);
                     setSearch("");
                     if (result.lead) openLead(result.lead);
-                    else
+                    else if (phone && result.type !== "Client") {
+                      navigate(result.type === "Contact" ? "contacts" : "companies");
+                      setRecordTarget({ id: result.id, title: result.title });
+                    } else
                       navigate(
                         result.type === "Client"
                           ? "clients"
@@ -2052,7 +2242,7 @@ export function CrmApp({
                   </span>
                 </button>
               ))}
-              {search && !searchResults.length ? (
+              {search && !pageMatches.length && !searchResults.length ? (
                 <p>No matching records.</p>
               ) : !search ? (
                 <p>Start typing to search the protected workspace.</p>

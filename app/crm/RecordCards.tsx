@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Ellipsis, Download, LayoutGrid, List, Search } from "lucide-react";
+import { SlidersHorizontal, Ellipsis, Download, LayoutGrid, List, Search } from "lucide-react";
 import { BusinessMark } from "./ui";
 import s from "./RecordCards.module.css";
 
@@ -24,10 +24,11 @@ export function Directory({
   renderList?: () => ReactNode;
   children: ReactNode;
 }) {
+  const [options, setOptions] = useState(false);
   const [list, setList] = useState(Boolean(renderList));
   return (
     <div className={s.directory + " crm-records"}>
-      <div className={s.bar} data-directory={name}>
+      <div className={s.bar} data-directory={name} data-expanded={options}>
         <label className={s.search}>
           <Search aria-hidden="true" />
           <input
@@ -38,6 +39,7 @@ export function Directory({
             onChange={(e) => search(e.target.value)}
           />
         </label>
+        <button type="button" className="mw-options" aria-label="Filters and layout" aria-expanded={options} onClick={() => setOptions(!options)}><SlidersHorizontal /></button>
         {filters}
         <small aria-live="polite">
           {count.toLocaleString()} {count === 1 ? "result" : "results"}

@@ -65,7 +65,7 @@
    padding:0 11px; min-height:34px;height:34px;width:auto;max-width:100%;border:1px solid var(--line);background:var(--paper);color:var(--crm-ink);font:500 13px var(--crm-font-heading);border-radius:7px;box-shadow:0 1px 2px #131b2908;
  }
  & :is(.bar,.tools,.filters) select {appearance:auto;background-image:none}
- & :is(.bar,.details) button.primary {background:var(--accent);color:var(--crm-on-accent,#fff);border-color:transparent}
+ & :is(.bar,.details) button.primary {background:var(--mw-primary,var(--accent));color:var(--mw-on-primary,var(--crm-on-accent,#fff));border-color:transparent}
  & button.primary:hover {filter:brightness(.94)}
  & :is(.bar,.tools,.alert,.table,.details) svg {width:16px;height:16px;flex:none}
  & :is(.segment,.period) button {min-height:27px;color:var(--muted);font-size:12px;padding:0 10px;border-radius:5px}
@@ -238,4 +238,8 @@
  .bookingCard dl {padding:14px}
  .bookingCard dl > div {flex-direction:column;align-items:flex-start}
  .bookingCustomer > :last-child {grid-column:2;justify-self:start}
+}
+
+@media (max-width:640px) {
+ :global(#crm-app) .root.root .bar :is(.control,.primary) {min-height:40px;font-size:14px;font-weight:500}
 }

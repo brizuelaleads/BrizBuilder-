@@ -77,12 +77,18 @@ export function appointmentTimePatch(input: Record<string, unknown>, existing: {
 }
 
 export function appointmentDetailsPatch(input: Record<string, unknown>) {
-  const patch: { service_type?: string; assigned_employee?: string | null; notes?: string } = {};
+  const patch: { service_type?: string; assigned_employee?: string | null; address?: string | null; notes?: string } = {};
   if (input.serviceType !== undefined) {
     if (typeof input.serviceType !== "string" || !input.serviceType.trim() || input.serviceType.trim().length > 160) {
       throw new Error("Enter a service type of 160 characters or fewer.");
     }
     patch.service_type = input.serviceType.trim();
+  }
+  if (input.address !== undefined) {
+    if (typeof input.address !== "string" || input.address.trim().length > 240) {
+      throw new Error("Enter a service address of 240 characters or fewer.");
+    }
+    patch.address = input.address.trim() || null;
   }
   if (input.assignedEmployee !== undefined) {
     if (typeof input.assignedEmployee !== "string" || input.assignedEmployee.trim().length > 120) {

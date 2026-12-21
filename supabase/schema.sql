@@ -252,6 +252,7 @@ create table if not exists public.appointments (
   lead_id uuid references public.leads(id) on delete set null,
   contact_id uuid references public.contacts(id) on delete set null,
   assigned_employee text,
+  address text,
   service_type text not null,
   starts_at timestamptz not null,
   ends_at timestamptz,

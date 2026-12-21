@@ -600,6 +600,7 @@ export function ConversationsView({
       );
     }
   }
+  const [threadOpen, setThreadOpen] = useState(false);
   const [activeId, setActiveId] = useState(visible[0]?.id ?? "");
   const effectiveActiveId = visible.some((item) => item.id === activeId)
     ? activeId
@@ -611,7 +612,8 @@ export function ConversationsView({
   async function send(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!active) return;
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     await mutate(
       {
         action: "send_sms",
@@ -621,7 +623,7 @@ export function ConversationsView({
       },
       "Text message sent.",
     );
-    event.currentTarget.reset();
+    formElement.reset();
   }
   return (
     <div className="crm-view crm-phone-view">
@@ -677,13 +679,13 @@ export function ConversationsView({
           </p>
         </section>
       ) : (
-        <div className="crm-live-inbox">
+        <div className="crm-live-inbox" data-open={threadOpen}>
           <aside>
             {visible.map((item) => (
               <button
                 className={item.id === activeId ? "active" : ""}
                 key={item.id}
-                onClick={() => setActiveId(item.id)}
+                onClick={() => { setActiveId(item.id); setThreadOpen(true); }}
               >
                 <span>{item.contactName.slice(0, 2).toUpperCase()}</span>
                 <div>
@@ -703,6 +705,7 @@ export function ConversationsView({
           <section>
             <header>
               <div>
+                <button type="button" className="mw-return" onClick={() => setThreadOpen(false)}>‹ Messages</button>
                 <strong>{active?.contactName}</strong>
                 <small>{active?.contactPhone}</small>
               </div>
@@ -720,7 +723,7 @@ export function ConversationsView({
               ))}
             </div>
             {active ? (
-              <form onSubmit={send}>
+              <form key={active.id} onSubmit={send}>
                 <textarea
                   name="body"
                   required

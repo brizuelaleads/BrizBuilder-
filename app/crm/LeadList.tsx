@@ -106,6 +106,8 @@ export function LeadList({
                 <td className={s.service}>
                   <span title={lead.serviceRequested}>{lead.serviceRequested || "—"}</span>
                   <small title={lead.clientName}>{lead.clientName}</small>
+                  {lead.phone && !["WON","LOST","SPAM"].includes(lead.status) &&
+                    <a className="mw-contact" href={"tel:" + lead.phone.replace(/[^0-9+]/g, "")} aria-label={"Call " + name} onClick={event => event.stopPropagation()}>Call</a>}
                 </td>
                 <td className={s.source}>
                   <span title={lead.source}>{lead.source || "—"}</span>

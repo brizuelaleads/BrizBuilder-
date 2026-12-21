@@ -159,7 +159,9 @@ export function PaymentsMoney({
   const currency = data.connection?.currency || "USD";
   const formatter = new Intl.NumberFormat("en-US", { style: "currency", currency });
   const format = (n: number | null) => (n == null ? "—" : formatter.format(n / 100));
-  const combined = isClient && (all || !data.canInvoice);
+  const hasBillingData = Boolean(data.connection || invoices.length || data.readyToInvoice.length);
+  const hasBilling = data.canInvoice && hasBillingData;
+  const combined = isClient && (all || !hasBilling);
   const collected = money.paidInvoices ? money.invoicedCents : null;
   const value = combined ? money.revenueCents : collected;
   const open = invoices.filter((i) => openStatuses.has(i.status));
@@ -180,9 +182,9 @@ export function PaymentsMoney({
     <section className={s.overview} aria-label="Revenue overview">
       <div className={s.analytics}>
         <div className={s.bar}>
-          {isClient && data.canInvoice ? (
+          {isClient && hasBilling ? (
             <div className={s.modes}>
-              {["Collected", "All revenue"].map((label, i) => (
+              {["Collected", "Job value"].map((label, i) => (
                 <button key={label} aria-pressed={all === Boolean(i)} onClick={() => setAll(Boolean(i))}>
                   {label}
                 </button>
@@ -216,14 +218,14 @@ export function PaymentsMoney({
           </div>
         )}
         {isClient && (
-          <div className={s.sources}>
-            {data.canInvoice && source("Paid invoices", collected)}
+          <div className={s.sources} data-combined={combined}>
+            {hasBilling && source("Paid invoices", collected)}
             {source("Booked value", money.bookings ? money.bookedCents : null)}
             {source("Won value", money.wonJobs ? money.wonCents : null)}
           </div>
         )}
       </div>
-      {data.canInvoice && (
+      {hasBillingData && data.canInvoice && (
         <aside className={s.summary}>
           <button onClick={() => review("Outstanding")}>
             <span>
